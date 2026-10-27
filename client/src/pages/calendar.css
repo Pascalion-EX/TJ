@@ -1,0 +1,688 @@
+.scheduler {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 38px 40px 55px;
+}
+.scheduler .page-heading {
+  margin-bottom: 22px;
+}
+.schedule-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 26px;
+  padding: 17px 0 24px;
+  color: #7b887b;
+  font-size: 12px;
+  border-top: 1px solid #e3e9df;
+}
+.schedule-overview strong {
+  color: #344837;
+  font-size: 18px;
+  margin-right: 7px;
+  font-weight: 600;
+}
+.schedule-zone {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.schedule-zone svg {
+  width: 15px;
+  height: 15px;
+}
+.scheduler-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+.calendar-column {
+  min-width: 0;
+  display: grid;
+  gap: 24px;
+}
+.calendar-card,
+.calendar-agenda,
+.availability-card {
+  border: 1px solid #e1e7dd;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+.calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 17px 18px;
+}
+.month-navigation,
+.calendar-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.month-navigation h2 {
+  margin: 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  min-width: 150px;
+  text-align: center;
+  letter-spacing: -0.035em;
+}
+.calendar-toolbar .secondary-button {
+  min-height: 34px;
+  padding: 5px 13px;
+  font-size: 11px;
+}
+.calendar-weekdays,
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calendar-weekdays {
+  background: #f8faf5;
+  border-block: 1px solid #e6ebe1;
+}
+.calendar-weekdays span {
+  padding: 12px 0;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 550;
+  color: #899680;
+}
+.calendar-day {
+  min-height: 108px;
+  border-right: 1px solid #edf0e9;
+  border-bottom: 1px solid #edf0e9;
+  padding: 8px 5px;
+  min-width: 0;
+  transition: background 0.15s;
+}
+.calendar-day:last-child {
+  border-right: 0;
+}
+.calendar-week:last-child .calendar-day {
+  border-bottom: 0;
+}
+.calendar-day.outside-month {
+  background: #fbfcf9;
+}
+.calendar-day.outside-month .day-number {
+  color: #bbc4b3;
+}
+.calendar-day.selected-day {
+  background: #f4f8eb;
+  box-shadow: inset 0 0 0 1px #b5cd7d;
+}
+.day-number {
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  margin: 0 0 5px 3px;
+  font-size: 11px;
+  color: #5e6e53;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+}
+.day-number:hover {
+  background: #eaf0e0;
+}
+.day-number.is-today {
+  color: #243b19;
+  background: #d0f078;
+  font-weight: 750;
+}
+.day-events {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.calendar-job {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 6px;
+  text-align: left;
+  font-size: 9px;
+  border: 0;
+  border-left: 2px solid var(--person-color);
+  border-radius: 3px;
+  background: var(--person-bg);
+  color: var(--person-color);
+  line-height: 1.3;
+}
+.calendar-job:hover {
+  filter: brightness(0.96);
+}
+.calendar-job span {
+  font-size: 8px;
+  flex-shrink: 0;
+}
+.calendar-job strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.person-tone-0 {
+  --person-color: #758b3d;
+  --person-bg: #f0f5df;
+}
+.person-tone-1 {
+  --person-color: #5e87a4;
+  --person-bg: #edf4f8;
+}
+.person-tone-2 {
+  --person-color: #9673a9;
+  --person-bg: #f3eef7;
+}
+.person-tone-3 {
+  --person-color: #b48652;
+  --person-bg: #fbf2e7;
+}
+.person-tone-4 {
+  --person-color: #628e7c;
+  --person-bg: #eaf4ee;
+}
+.more-jobs {
+  font-size: 9px;
+  color: #879672;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  padding: 1px 5px;
+}
+.calendar-load {
+  margin: 0;
+  padding: 7px 22px;
+  background: #f7faef;
+  color: #859669;
+  font-size: 11px;
+}
+.calendar-card > .admin-alert {
+  margin: 0 16px 14px;
+}
+.agenda-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 23px;
+  border-bottom: 1px solid #edf0e7;
+}
+.agenda-heading .eyebrow {
+  margin: 0 0 8px;
+  color: #98a27f;
+  font-size: 9px;
+}
+.agenda-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.agenda-empty {
+  color: #97a18e;
+  text-align: center;
+  padding: 30px 20px;
+  font-size: 12px;
+  margin: 0;
+}
+.agenda-empty > svg {
+  color: #a7b492;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto 10px;
+}
+.agenda-empty p {
+  margin: 0 0 8px;
+}
+.agenda-event {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 23px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #edf0e7;
+  background: #fff;
+}
+.agenda-event:hover {
+  background: #fafcf7;
+}
+.agenda-event:last-child {
+  border: 0;
+}
+.agenda-marker {
+  width: 4px;
+  height: 35px;
+  border-radius: 3px;
+  background: var(--person-color);
+  flex-shrink: 0;
+}
+.agenda-event-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.agenda-event-body strong {
+  font-weight: 550;
+  font-size: 12px;
+  color: #3d5038;
+  overflow-wrap: anywhere;
+}
+.agenda-event-body span {
+  font-size: 11px;
+  color: #8e9b82;
+}
+.agenda-event > span:last-child {
+  color: #a0ae91;
+}
+.availability-card {
+  padding: 23px 21px;
+  position: sticky;
+  top: 20px;
+}
+.availability-heading {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  margin-bottom: 25px;
+}
+.availability-heading h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.availability-heading p {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+.availability-symbol {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #f0f5e5;
+  border: 1px solid #e5ebd9;
+  color: #8c9e67;
+  border-radius: 9px;
+}
+.calendar-time-fields {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+.calendar-time-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #7c896d;
+  font-size: 11px;
+  font-weight: 500;
+  min-width: 0;
+}
+.calendar-time-fields input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #e1e7db;
+  border-radius: 6px;
+  padding: 11px;
+  background: #fdfefb;
+  color: #56674a;
+  font-size: 12px;
+  font-family: inherit;
+}
+.availability-rule {
+  color: #a0aa93;
+  font-size: 10px;
+  line-height: 1.7;
+  margin: 13px 0 22px;
+}
+.availability-section-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #7d8d63;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 15px 0;
+  border-top: 1px solid #edf0e6;
+}
+.availability-section-label > span:last-child {
+  margin-left: auto;
+  font-size: 10px;
+  border-radius: 4px;
+  background: #f0f4e7;
+  padding: 2px 7px;
+}
+.availability-person {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 0;
+  min-width: 0;
+}
+.availability-person .avatar {
+  width: 31px;
+  height: 31px;
+  color: var(--person-color);
+  background: var(--person-bg);
+  font-size: 10px;
+}
+.availability-person > div {
+  flex: 1;
+  min-width: 0;
+}
+.availability-person strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  color: #5a6c4d;
+  overflow-wrap: anywhere;
+}
+.availability-person div span {
+  display: block;
+  font-size: 9px;
+  color: #a4ad98;
+  margin-top: 5px;
+}
+.availability-person .assign-button {
+  color: #8b9d67;
+  gap: 3px;
+  padding-inline: 3px;
+  font-size: 10px;
+}
+.assign-button svg {
+  width: 12px;
+  height: 12px;
+}
+.busy-label {
+  color: #a59779;
+  margin-top: 20px;
+}
+.busy-label .status-dot {
+  background: #c5af87;
+}
+.busy-label > span:last-child {
+  background: #f7f2e8;
+}
+.busy-tag {
+  font-size: 9px;
+  color: #ad956a;
+  background: #faf4e9;
+  padding: 4px 7px;
+  border-radius: 4px;
+}
+.busy-jobs {
+  border-left: 1px solid #e6decd;
+  margin: 2px 0 10px 15px;
+  padding-left: 25px;
+  display: grid;
+  gap: 11px;
+}
+.busy-jobs button {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.busy-jobs strong {
+  font-size: 10px;
+  color: #8b806a;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.busy-jobs span {
+  font-size: 9px;
+  color: #b4a68c;
+}
+.availability-empty,
+.availability-loading {
+  font-size: 11px;
+  color: #a2ac94;
+  line-height: 1.7;
+  margin: 0;
+  padding: 5px 0 12px;
+}
+.availability-card .admin-alert {
+  margin-top: 12px;
+  font-size: 11px;
+}
+.calendar-modal {
+  width: min(540px, calc(100% - 32px));
+}
+.calendar-modal .modal-heading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.calendar-modal .calendar-time-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.calendar-modal .calendar-time-fields input {
+  font-size: 12px;
+  padding: 11px 8px;
+}
+.calendar-modal .user-fields textarea {
+  border: 1px solid #dce4db;
+  border-radius: 7px;
+  padding: 11px 13px;
+  font: inherit;
+  color: #172524;
+  resize: vertical;
+}
+.field-hint {
+  margin: -9px 0 0;
+  font-size: 10px;
+  color: #99a58b;
+  line-height: 1.7;
+}
+.form-conflicts {
+  padding: 12px;
+  border-radius: 6px;
+  background: #faf7ef;
+  color: #a08d69;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.form-conflicts strong {
+  font-weight: 600;
+}
+.form-conflicts p {
+  margin: 5px 0 0;
+  font-size: 10px;
+}
+.event-details {
+  display: grid;
+  gap: 18px;
+  margin: 27px 0;
+}
+.event-details dt {
+  font-size: 10px;
+  color: #9ba78e;
+  margin-bottom: 6px;
+}
+.event-details dd {
+  margin: 0;
+  font-size: 13px;
+  color: #53664b;
+  overflow-wrap: anywhere;
+}
+.event-notes {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.detail-availability {
+  padding: 15px;
+  border-radius: 7px;
+  background: #f1f6e7;
+  font-size: 11px;
+  color: #84966b;
+}
+.detail-availability strong {
+  font-size: 11px;
+  font-weight: 550;
+}
+.detail-availability p {
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+.cancel-question {
+  font-size: 12px;
+  color: #b56a5b;
+  margin: 20px 0 0;
+}
+@media (min-width: 1450px) {
+  .calendar-day {
+    min-height: 122px;
+  }
+  .calendar-job {
+    font-size: 10px;
+    padding-block: 6px;
+  }
+}
+@media (max-width: 1100px) {
+  .scheduler {
+    padding: 28px 24px 40px;
+  }
+  .scheduler-layout {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 18px;
+  }
+  .availability-card {
+    padding: 20px 16px;
+  }
+  .calendar-day {
+    min-height: 95px;
+  }
+  .calendar-job span {
+    display: none;
+  }
+  .month-navigation h2 {
+    min-width: 125px;
+    font-size: 15px;
+  }
+  .calendar-toolbar {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 860px) {
+  .scheduler-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .availability-card {
+    position: static;
+  }
+  .availability-card .calendar-time-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .calendar-day {
+    min-height: 108px;
+  }
+  .calendar-job span {
+    display: inline;
+  }
+}
+@media (max-width: 600px) {
+  .scheduler {
+    padding: 27px 14px 35px;
+  }
+  .schedule-overview {
+    gap: 15px 22px;
+    padding-top: 15px;
+  }
+  .schedule-zone {
+    width: 100%;
+    margin: 0;
+    font-size: 10px;
+  }
+  .schedule-overview > span {
+    font-size: 10px;
+  }
+  .schedule-overview strong {
+    font-size: 16px;
+  }
+  .calendar-day {
+    min-height: 78px;
+    padding: 6px 2px;
+  }
+  .day-number {
+    width: 24px;
+    height: 24px;
+    margin-left: 1px;
+    font-size: 10px;
+  }
+  .calendar-job {
+    padding: 3px;
+    font-size: 8px;
+  }
+  .calendar-job span {
+    display: none;
+  }
+  .calendar-weekdays span {
+    font-size: 9px;
+    padding-block: 11px;
+  }
+  .calendar-toolbar {
+    padding: 12px 8px;
+    gap: 2px;
+  }
+  .month-navigation {
+    gap: 0;
+  }
+  .month-navigation h2 {
+    font-size: 13px;
+    min-width: 112px;
+    margin-inline: 0;
+  }
+  .calendar-toolbar-actions {
+    gap: 3px;
+  }
+  .calendar-toolbar .icon-button {
+    padding: 6px;
+  }
+  .calendar-toolbar .secondary-button {
+    padding: 5px 9px;
+    font-size: 10px;
+    min-height: 31px;
+  }
+  .more-jobs {
+    font-size: 8px;
+    padding-inline: 2px;
+  }
+  .agenda-heading {
+    padding: 20px 16px;
+  }
+  .agenda-event {
+    padding-inline: 16px;
+  }
+  .agenda-heading h2 {
+    font-size: 16px;
+  }
+  .calendar-modal {
+    padding: 24px 20px;
+  }
+  .calendar-modal .calendar-time-fields,
+  .availability-card .calendar-time-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

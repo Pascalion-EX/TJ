@@ -1,0 +1,51 @@
+import mongoose from 'mongoose'
+import app from './app.js'
+import { connectDatabase } from './config/db.js'
+import { env } from './config/env.js'
+
+try {
+  await connectDatabase()
+} catch {
+  if (env.nodeEnv === 'production') {
+    console.error(
+      'MongoDB connection failed. Check MONGODB_URI and database access.',
+    )
+    process.exit(1)
+  }
+
+  console.warn(
+    'MongoDB is unavailable. The development API will run without a database.',
+  )
+  console.warn(
+    'Start MongoDB or update server/.env, then restart the API to connect.',
+  )
+}
+
+const server = app.listen(env.port, () => {
+  console.log(`API listening at http://localhost:${env.port}`)
+})
+
+server.on('error', (error) => {
+  console.error(`API failed to start: ${error.message}`)
+  void mongoose.disconnect().finally(() => process.exit(1))
+})
+
+let shuttingDown = false
+
+function shutdown() {
+  if (shuttingDown) return
+  shuttingDown = true
+
+  const timeout = setTimeout(() => process.exit(1), 10000)
+  timeout.unref()
+
+  server.close(() => {
+    void mongoose.disconnect().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    )
+  })
+}
+
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)

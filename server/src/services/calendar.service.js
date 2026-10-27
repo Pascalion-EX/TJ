@@ -1,0 +1,212 @@
+import mongoose from 'mongoose'
+import { DateTime } from 'luxon'
+import EmployeeSchedule from '../models/employee-schedule.model.js'
+import User from '../models/user.model.js'
+
+function badRequest(message) {
+  return Object.assign(new Error(message), { status: 400 })
+}
+
+function parseTime(value) {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) {
+    throw badRequest('Provide an ISO date and time with a timezone.')
+  }
+  const time = DateTime.fromISO(value, { setZone: true })
+  if (!time.isValid) throw badRequest('Provide a valid date and time.')
+  return time.toJSDate()
+}
+
+export function validateRange(start, end) {
+  const startAt = parseTime(start)
+  const endAt = parseTime(end)
+  if (startAt >= endAt)
+    throw badRequest('The end time must be after the start time.')
+  return { startAt, endAt }
+}
+
+export function overlapFilter({ startAt, endAt }) {
+  // Endpoints may touch: a 10:00–11:00 job can follow a 09:00–10:00 job.
+  return { startAt: { $lt: endAt }, endAt: { $gt: startAt } }
+}
+
+function overlaps(event, range) {
+  return event.startAt < range.endAt && event.endAt > range.startAt
+}
+
+function employeeDetails(user, schedule) {
+  return user
+    ? {
+        _id: user._id,
+        publicName: user.publicName || user.username,
+        username: user.username,
+      }
+    : {
+        _id: schedule.employee,
+        publicName: schedule.employeeName,
+        username: '',
+        removed: true,
+      }
+}
+
+function eventDetails(event, employee) {
+  return {
+    _id: event._id,
+    title: event.title,
+    startAt: event.startAt,
+    endAt: event.endAt,
+    notes: event.notes,
+    createdAt: event.createdAt,
+    employee,
+  }
+}
+
+export async function listCalendarEvents(range) {
+  const schedules = await EmployeeSchedule.find({
+    events: { $elemMatch: overlapFilter(range) },
+  })
+    .select('employee employeeName events')
+    .lean()
+  const users = await User.find({
+    _id: { $in: schedules.map((schedule) => schedule.employee) },
+  })
+    .select('publicName username')
+    .lean()
+  const usersById = new Map(users.map((user) => [user._id.toString(), user]))
+  return schedules
+    .flatMap((schedule) => {
+      const employee = employeeDetails(
+        usersById.get(schedule.employee.toString()),
+        schedule,
+      )
+      return schedule.events
+        .filter((event) => overlaps(event, range))
+        .map((event) => eventDetails(event, employee))
+    })
+    .sort(
+      (first, second) =>
+        first.startAt - second.startAt ||
+        first.title.localeCompare(second.title),
+    )
+}
+
+export async function getAvailability(range) {
+  const employees = await User.find({ roles: ['Employess'] })
+    .select('publicName username')
+    .sort({ publicName: 1, username: 1 })
+    .lean()
+  const schedules = await EmployeeSchedule.find({
+    employee: { $in: employees.map((employee) => employee._id) },
+    events: { $elemMatch: overlapFilter(range) },
+  })
+    .select('employee events')
+    .lean()
+  const schedulesById = new Map(
+    schedules.map((schedule) => [schedule.employee.toString(), schedule]),
+  )
+  const available = []
+  const busy = []
+  for (const employee of employees) {
+    const details = employeeDetails(employee)
+    const events = (schedulesById.get(employee._id.toString())?.events || [])
+      .filter((event) => overlaps(event, range))
+      .sort((first, second) => first.startAt - second.startAt)
+    if (events.length)
+      busy.push({
+        employee: details,
+        events: events.map((event) => eventDetails(event, details)),
+      })
+    else available.push(details)
+  }
+  return { available, busy }
+}
+
+export async function createCalendarEvent(body, createdBy) {
+  const allowed = new Set(['title', 'employeeId', 'startAt', 'endAt', 'notes'])
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !allowed.has(key))
+  ) {
+    throw badRequest(
+      'Provide title, employeeId, startAt, endAt, and optional notes.',
+    )
+  }
+  if (
+    typeof body.title !== 'string' ||
+    !body.title.trim() ||
+    body.title.trim().length > 140
+  ) {
+    throw badRequest('The job title must contain between 1 and 140 characters.')
+  }
+  if (
+    body.notes !== undefined &&
+    (typeof body.notes !== 'string' || body.notes.trim().length > 2000)
+  ) {
+    throw badRequest('Notes must contain at most 2000 characters.')
+  }
+  if (!mongoose.isObjectIdOrHexString(body.employeeId))
+    throw badRequest('Choose a valid employee.')
+  const range = validateRange(body.startAt, body.endAt)
+  const employee = await User.findOne({
+    _id: body.employeeId,
+    roles: ['Employess'],
+  })
+    .select('publicName username')
+    .lean()
+  if (!employee)
+    throw badRequest('Choose an existing user with the Employee role.')
+
+  const schedule = new EmployeeSchedule({
+    employee: employee._id,
+    employeeName: employee.publicName || employee.username,
+    events: [
+      {
+        title: body.title.trim(),
+        ...range,
+        notes: body.notes?.trim() || '',
+        createdBy,
+      },
+    ],
+  })
+  await schedule.validate()
+  const event = schedule.events[0].toObject()
+  try {
+    await EmployeeSchedule.updateOne(
+      { employee: employee._id },
+      {
+        $setOnInsert: { employee: employee._id, events: [] },
+        $set: { employeeName: schedule.employeeName },
+      },
+      { upsert: true, runValidators: true },
+    )
+  } catch (error) {
+    // Simultaneous first bookings may race to create the same unique schedule.
+    if (error.code !== 11000) throw error
+  }
+  const result = await EmployeeSchedule.updateOne(
+    {
+      employee: employee._id,
+      events: { $not: { $elemMatch: overlapFilter(range) } },
+    },
+    { $push: { events: event } },
+    { runValidators: true },
+  )
+  if (result.matchedCount !== 1)
+    throw Object.assign(
+      new Error(
+        'This employee already has a job during that time. Choose an available employee or change the time.',
+      ),
+      { status: 409 },
+    )
+  return eventDetails(event, employeeDetails(employee))
+}
+
+export async function deleteCalendarEvent(id) {
+  if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid event ID.')
+  const result = await EmployeeSchedule.updateOne(
+    { 'events._id': id },
+    { $pull: { events: { _id: id } } },
+  )
+  return result.modifiedCount === 1
+}
