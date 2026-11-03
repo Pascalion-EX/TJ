@@ -3,6 +3,10 @@ import { saveUser, validateUserInput } from '../services/user.service.js'
 
 export async function createUserByAdmin(req, res) {
   const user = await saveUser(new User(validateUserInput(req.body, true)))
+  res.locals.activitySubject = {
+    id: user.id,
+    name: user.publicName || user.username,
+  }
   res.status(201).json({ user })
 }
 

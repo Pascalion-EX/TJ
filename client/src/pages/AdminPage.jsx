@@ -312,6 +312,14 @@ export default function AdminPage() {
           <Icon name="users" />
           Users<span>{users.length}</span>
         </PortalLink>
+        <PortalLink
+          className="sidebar-nav"
+          to="/admin/statistics"
+          aria-label="Activity statistics"
+        >
+          <Icon name="chart" />
+          Statistics
+        </PortalLink>
         <PortalLink className="sidebar-nav" to="/mod">
           <Icon name="shield" />
           Moderator portal
@@ -349,6 +357,7 @@ export default function AdminPage() {
             <strong>Users</strong>
           </div>
           <nav className="admin-portal-shortcuts" aria-label="Portals">
+            <PortalLink to="/admin/statistics">Statistics</PortalLink>
             <PortalLink to="/mod">Moderator portal</PortalLink>
             <PortalLink to="/employee">Employee portal</PortalLink>
           </nav>

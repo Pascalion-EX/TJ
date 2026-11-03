@@ -9,6 +9,7 @@ import userRoutes from './routes/user.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import authRoutes from './routes/auth.routes.js'
 import { requireTrustedOrigin } from './middleware/origin.middleware.js'
+import { trackActivity } from './middleware/activity.middleware.js'
 import {
   employeeRoutes,
   modRoutes,
@@ -25,6 +26,7 @@ app.use(cookieParser())
 app.use(requireTrustedOrigin)
 app.use(express.json({ limit: '1mb' }))
 if (env.nodeEnv !== 'test') app.use(morgan('dev'))
+app.use(trackActivity())
 
 app.use('/api/health', healthRoutes)
 app.use('/api/auth', authRoutes)

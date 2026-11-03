@@ -17,6 +17,12 @@ export const portals = [
     label: 'Employee portal',
     endpoint: '/employee/me',
   },
+  {
+    path: '/admin/statistics',
+    role: 'Admin',
+    label: 'Statistics',
+    endpoint: '/admin/me',
+  },
 ]
 
 export function homePortal(user) {

@@ -4,7 +4,16 @@ import { usePathname } from './lib/navigation.js'
 
 function Routes() {
   const path = usePathname()
-  if (['/', '/portal', '/admin', '/mod', '/employee'].includes(path)) {
+  if (
+    [
+      '/',
+      '/portal',
+      '/admin',
+      '/admin/statistics',
+      '/mod',
+      '/employee',
+    ].includes(path)
+  ) {
     return <PortalApp path={path} />
   }
   return (

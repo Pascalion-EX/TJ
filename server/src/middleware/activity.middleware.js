@@ -1,0 +1,55 @@
+import Activity from '../models/activity.model.js'
+
+const routes = new Map([
+  ['POST /api/auth/login', 'auth.login'],
+  ['POST /api/auth/logout', 'auth.logout'],
+  ['GET /api/admin/me', 'portal.viewed'],
+  ['GET /api/mod/me', 'portal.viewed'],
+  ['GET /api/employee/me', 'portal.viewed'],
+  ['GET /api/admin/users', 'users.viewed'],
+  ['POST /api/admin/users', 'user.created'],
+  ['PATCH /api/admin/users/:id', 'user.updated'],
+  ['DELETE /api/admin/users/:id', 'user.deleted'],
+  ['PATCH /api/users/:id', 'user.updated'],
+  ['DELETE /api/users/:id', 'user.deleted'],
+  ['GET /api/mod/events', 'calendar.viewed'],
+  ['GET /api/mod/availability', 'availability.checked'],
+  ['POST /api/mod/events', 'event.created'],
+  ['DELETE /api/mod/events/:id', 'event.cancelled'],
+])
+
+async function saveActivity(entry) {
+  // Development can serve the UI while MongoDB is disconnected.
+  if (Activity.db.readyState !== 1) return
+  await Activity.create(entry)
+}
+
+export function trackActivity(save = saveActivity) {
+  return (req, res, next) => {
+    res.once('finish', () => {
+      const action = routes.get(
+        `${req.method} ${req.baseUrl}${req.route?.path || ''}`,
+      )
+      if (!action || !req.user || res.statusCode >= 400) return
+
+      // Build an explicit allowlist; never persist request bodies or cookies.
+      const entry = {
+        actorId: req.user._id,
+        actorName: req.user.publicName || req.user.username,
+        actorUsername: req.user.username,
+        actorRole: req.user.roles[0],
+        action,
+        subjectId: res.locals.activitySubject?.id || req.params.id,
+        subjectName:
+          res.locals.activitySubject?.name ||
+          (action === 'portal.viewed'
+            ? `${{ '/api/admin': 'Admin', '/api/mod': 'Moderator', '/api/employee': 'Employee' }[req.baseUrl]} portal`
+            : undefined),
+      }
+      void Promise.resolve()
+        .then(() => save(entry))
+        .catch(() => console.error('Could not save a site activity record.'))
+    })
+    next()
+  }
+}

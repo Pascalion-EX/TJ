@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import User from '../models/user.model.js'
 import { saveUser, validateUserInput } from '../services/user.service.js'
 import { setSessionCookie } from '../services/token.service.js'
-
+// auto protect
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
 }
@@ -31,6 +31,10 @@ export async function updateUser(req, res) {
   if (!user.publicName) user.publicName = user.username
   user.set(data)
   await saveUser(user)
+  res.locals.activitySubject = {
+    id: user.id,
+    name: user.publicName || user.username,
+  }
   if (user.id === req.user.id && Object.hasOwn(data, 'password'))
     setSessionCookie(res, user)
   res.json({ user })
@@ -45,5 +49,9 @@ export async function deleteUser(req, res) {
 
   if (!user) return res.status(404).json({ message: 'User not found.' })
 
+  res.locals.activitySubject = {
+    id: user.id,
+    name: user.publicName || user.username,
+  }
   res.status(204).end()
 }

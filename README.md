@@ -139,6 +139,33 @@ curl --cookie /tmp/tj-cookies.txt http://localhost:5000/api/admin/users \
   --data '{"publicName":"Alice Smith","username":"alice","password":"a-long-password","roles":["Employess"]}'
 ```
 
+## Activity statistics
+
+Admins can open **Statistics** from the portal navigation or visit `/admin/statistics`.
+The page and `GET /api/admin/statistics` both require an existing Admin session;
+Moderators and Employees cannot access either, including by direct URL.
+
+The report includes total actions, active people, sign-ins, events created and
+cancelled, daily activity, role and action breakdowns, the 50 most active people,
+and a paginated activity history. Filter by inclusive Cairo calendar dates (up to
+366 days), role, or a person selected from the people table. API parameters are
+`from=YYYY-MM-DD`, `to=YYYY-MM-DD`, `role=all|Admin|Moderator|Employess`, optional
+`userId`, and `page` (20 history records per page); the default is the last 30 days.
+
+Tracking starts with this feature and records successful sign-ins, sign-outs,
+portal access checks, user list views, account changes, calendar views,
+availability checks, event creation, and event cancellation. The Employee portal
+currently has no business actions beyond account access. Session restoration and
+statistics refreshes are excluded. Counts measure successful server requests;
+they do not measure time spent on the site or employee work completed.
+
+Records retain names and roles at the time of the action, including after an
+account is renamed, changes roles, or is deleted. Only an explicit set of actor,
+action, subject, and timestamp fields is stored; request bodies, passwords, and
+session tokens are excluded. Logging runs after successful responses; failures
+are logged to the server console without undoing completed work. MongoDB is
+required for persistence and reporting. Earlier activity cannot be reconstructed.
+
 ## Moderator calendar
 
 Open `/mod` to browse the monthly calendar, select a day to see its jobs, and create an event with a title, employee, start/end time, and optional notes. All calendar inputs and labels use `Africa/Cairo`; API timestamps include a timezone and are stored as UTC instants. Overnight and multi-day events appear on each day they occupy.
@@ -195,4 +222,5 @@ For deployment, serve `client/dist` with a static host and run the backend with 
 - [Tailwind Vite integration](https://tailwindcss.com/docs/installation/using-vite)
 - [Express documentation](https://expressjs.com/)
 - [Mongoose connections](https://mongoosejs.com/docs/connections.html)
+
 # TJ

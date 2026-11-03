@@ -8,6 +8,7 @@ import PortalFrame from '../components/PortalFrame.jsx'
 import ModeratorCalendar from './ModeratorCalendar.jsx'
 import AdminPage from './AdminPage.jsx'
 import PortalLogin from './PortalLogin.jsx'
+import StatisticsPage from './StatisticsPage.jsx'
 import './admin.css'
 
 function Redirect({ to }) {
@@ -126,7 +127,9 @@ export default function PortalApp({ path }) {
   const portal = portals.find((portal) => portal.path === path)
   return (
     <ProtectedPortal key={portal.path} portal={portal}>
-      {portal.role === 'Admin' ? (
+      {portal.path === '/admin/statistics' ? (
+        <StatisticsPage />
+      ) : portal.role === 'Admin' ? (
         <AdminPage />
       ) : portal.role === 'Moderator' ? (
         <PortalFrame>

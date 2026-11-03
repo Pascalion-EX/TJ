@@ -38,6 +38,7 @@ export async function login(req, res) {
     })
   }
   setSessionCookie(res, user)
+  req.user = user
   res.json({ user })
 }
 

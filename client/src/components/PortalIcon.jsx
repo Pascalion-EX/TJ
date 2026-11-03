@@ -1,5 +1,6 @@
 export default function Icon({ name, ...props }) {
   const paths = {
+    chart: 'M3 3v18h18 M7 14v3 M12 9v8 M17 5v12',
     users:
       'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
     shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11 M9 12l2 2 4-4',

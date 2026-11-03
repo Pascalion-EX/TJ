@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { before, beforeEach, test } from 'node:test'
 import mongoose from 'mongoose'
 import request from 'supertest'
+import express from 'express'
+import { trackActivity } from '../src/middleware/activity.middleware.js'
 import User from '../src/models/user.model.js'
 import EmployeeSchedule from '../src/models/employee-schedule.model.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
@@ -18,13 +20,16 @@ const users = ['Admin', 'Moderator', 'Employess', 'Employess', 'Employess'].map(
 const [admin, moderator, alice, bob] = users
 const startAt = '2026-10-27T09:00:00.000Z'
 const endAt = '2026-10-27T10:00:00.000Z'
-let app, schedules
+let app, schedules, activityEntries
 
 before(async () => {
-  app = (await import('../src/app.js')).default
+  app = express()
+  app.use(trackActivity(async (entry) => activityEntries.push(entry)))
+  app.use((await import('../src/app.js')).default)
 })
 
 beforeEach((t) => {
+  activityEntries = []
   schedules = new Map()
   t.mock.method(
     User.collection,
@@ -150,6 +155,14 @@ test('a job stores its employee, times, notes, and author', async () => {
   const event = schedules.get(alice._id.toString()).events[0]
   assert.ok(event.createdBy.equals(moderator._id))
   assert.ok(event.createdAt instanceof Date)
+  const activity = activityEntries.find(
+    (entry) => entry.action === 'event.created',
+  )
+  assert.ok(activity.actorId.equals(moderator._id))
+  assert.equal(activity.actorRole, 'Moderator')
+  assert.equal(activity.subjectName, 'Installation')
+  assert.equal(activity.subjectId, response.body.event._id)
+  assert.equal(JSON.stringify(activity).includes('Bring tools'), false)
 })
 
 test('overlapping jobs are rejected, while adjacent jobs are allowed', async () => {
@@ -250,6 +263,10 @@ test('concurrent requests use a conditional atomic write and only one overlappin
     [201, 409],
   )
   assert.equal(schedules.get(alice._id.toString()).events.length, 1)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'event.created').length,
+    1,
+  )
 })
 
 test('cancelling an event frees the employee and missing events return 404', async () => {
@@ -274,6 +291,12 @@ test('cancelling an event frees the employee and missing events return 404', asy
     .delete('/api/mod/events/invalid')
     .set('Cookie', sessionCookie(moderator))
     .expect(400)
+  const cancellations = activityEntries.filter(
+    (entry) => entry.action === 'event.cancelled',
+  )
+  assert.equal(cancellations.length, 1)
+  assert.equal(cancellations[0].actorRole, 'Admin')
+  assert.equal(cancellations[0].subjectId, response.body.event._id)
 })
 
 test('the model enforces event boundaries and unique employee schedules', async () => {

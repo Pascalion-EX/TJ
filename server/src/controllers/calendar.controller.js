@@ -18,6 +18,7 @@ export async function getEmployeeAvailability(req, res) {
 
 export async function createEvent(req, res) {
   const event = await createCalendarEvent(req.body, req.user._id)
+  res.locals.activitySubject = { id: event._id.toString(), name: event.title }
   res.status(201).json({ event })
 }
 
