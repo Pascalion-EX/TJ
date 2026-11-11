@@ -14,6 +14,7 @@ const routes = new Map([
   ['DELETE /api/users/:id', 'user.deleted'],
   ['GET /api/mod/events', 'calendar.viewed'],
   ['GET /api/employee/tasks', 'tasks.viewed'],
+  ['POST /api/employee/tasks/:id/action', 'task.updated'],
   ['GET /api/mod/availability', 'availability.checked'],
   ['POST /api/mod/events', 'event.created'],
   ['DELETE /api/mod/events/:id', 'event.cancelled'],
@@ -28,10 +29,11 @@ async function saveActivity(entry) {
 export function trackActivity(save = saveActivity) {
   return (req, res, next) => {
     res.once('finish', () => {
-      const action = routes.get(
+      const trackedAction = routes.get(
         `${req.method} ${req.baseUrl}${req.route?.path || ''}`,
       )
-      if (!action || !req.user || res.statusCode >= 400) return
+      if (!trackedAction || !req.user || res.statusCode >= 400) return
+      const action = res.locals.activityAction || trackedAction
 
       // Build an explicit allowlist; never persist request bodies or cookies.
       const entry = {

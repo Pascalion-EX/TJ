@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import { DateTime } from 'luxon'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
-import { TASK_TYPES } from '../../../shared/tasks.js'
+import { TASK_ACTIONS, TASK_TYPES } from '../../../shared/tasks.js'
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
@@ -55,6 +55,12 @@ function eventDetails(event, employee) {
     title: event.title,
     type: event.type || '',
     address: event.address || '',
+    status: event.status || 'waiting',
+    version: event.version || 0,
+    startedAt: event.startedAt || null,
+    finishedAt: event.finishedAt || null,
+    statusChangedAt: event.statusChangedAt || null,
+    lastAction: event.lastAction || '',
     startAt: event.startAt,
     endAt: event.endAt,
     notes: event.notes,
@@ -262,8 +268,92 @@ export async function createCalendarEvent(body, createdBy) {
 export async function deleteCalendarEvent(id) {
   if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid event ID.')
   const result = await EmployeeSchedule.updateOne(
-    { 'events._id': id },
+    { events: { $elemMatch: { _id: id, status: { $ne: 'in_progress' } } } },
     { $pull: { events: { _id: id } } },
   )
+  if (result.modifiedCount !== 1) {
+    const active = await EmployeeSchedule.findOne({
+      events: { $elemMatch: { _id: id, status: 'in_progress' } },
+    })
+      .select('_id')
+      .lean()
+    if (active)
+      throw Object.assign(
+        new Error(
+          'This job is in progress. The employee must finish, stop, or cancel it before it can be removed.',
+        ),
+        { status: 409 },
+      )
+  }
   return result.modifiedCount === 1
+}
+
+export async function performTaskAction(id, body, employee) {
+  if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid task ID.')
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !['action', 'version'].includes(key)) ||
+    !TASK_ACTIONS.includes(body.action) ||
+    !Number.isSafeInteger(body.version) ||
+    body.version < 0
+  )
+    throw badRequest('Provide a valid action and the current task version.')
+
+  const { action, version } = body
+  const now = new Date()
+  const nextStatus =
+    action === 'start'
+      ? 'in_progress'
+      : action === 'finish'
+        ? 'completed'
+        : 'waiting'
+  const filter = {
+    employee: employee._id,
+    events: {
+      $elemMatch: {
+        _id: id,
+        status: action === 'start' ? { $in: ['waiting', null] } : 'in_progress',
+        version: version === 0 ? { $in: [0, null] } : version,
+      },
+    },
+  }
+  // The check and update occur in one document, so simultaneous starts cannot
+  // give an employee two active jobs. Versions also reject actions from old runs.
+  if (action === 'start')
+    filter.$nor = [{ events: { $elemMatch: { status: 'in_progress' } } }]
+  const fields = {
+    'events.$[task].status': nextStatus,
+    'events.$[task].lastAction': action,
+    'events.$[task].statusChangedAt': now,
+    'events.$[task].finishedAt': action === 'finish' ? now : null,
+  }
+  if (action === 'start') fields['events.$[task].startedAt'] = now
+  else if (action !== 'finish') fields['events.$[task].startedAt'] = null
+  const result = await EmployeeSchedule.updateOne(
+    filter,
+    {
+      $set: fields,
+      $inc: { 'events.$[task].version': 1 },
+    },
+    { arrayFilters: [{ 'task._id': id }], runValidators: true },
+  )
+
+  if (result.matchedCount !== 1) {
+    const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
+      .select('events._id')
+      .lean()
+    if (!schedule?.events.some((event) => event._id.equals(id)))
+      throw Object.assign(new Error('Task not found.'), { status: 404 })
+    throw Object.assign(
+      new Error(
+        action === 'start'
+          ? 'This task is no longer waiting, another job is already in progress, or its status has changed. Refresh your tasks.'
+          : 'This job is no longer the active work session. Refresh your tasks.',
+      ),
+      { status: 409 },
+    )
+  }
+  return listEmployeeTasks(employee)
 }

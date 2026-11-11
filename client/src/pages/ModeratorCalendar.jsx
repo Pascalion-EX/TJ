@@ -15,6 +15,7 @@ import {
 } from '../lib/calendar.js'
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
+import TaskStatus from '../components/TaskStatus.jsx'
 import './calendar.css'
 
 function TaskAddress({ address }) {
@@ -41,7 +42,7 @@ function useAvailability(slot, revision, onError) {
   } catch (error) {
     validationError = error.message
   }
-  const key = range ? `${range.startAt}:${range.endAt}:${revision}` : ''
+  const key = range ? `${range.startAt}:${range.endAt}` : ''
   const [result, setResult] = useState(null)
   const startAt = range?.startAt
   const endAt = range?.endAt
@@ -67,7 +68,7 @@ function useAvailability(slot, revision, onError) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [startAt, endAt, key, onError])
+  }, [startAt, endAt, key, revision, onError])
   if (validationError)
     return { loading: false, error: validationError, available: [], busy: [] }
   if (result?.key !== key) return { loading: true, available: [], busy: [] }
@@ -344,6 +345,41 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
     <PortalModal title={event.title} busy={busy} onClose={onClose}>
       <dl className="event-details">
         <div>
+          <dt>Status</dt>
+          <dd>
+            <TaskStatus status={event.status} />
+          </dd>
+        </div>
+        {event.startedAt && (
+          <div>
+            <dt>Work started · Cairo time</dt>
+            <dd>
+              {calendarTime(event.startedAt).toFormat(
+                'cccc, d LLLL yyyy · HH:mm',
+              )}
+            </dd>
+          </div>
+        )}
+        {event.finishedAt && (
+          <div>
+            <dt>Work finished · Cairo time</dt>
+            <dd>
+              {calendarTime(event.finishedAt).toFormat(
+                'cccc, d LLLL yyyy · HH:mm',
+              )}
+            </dd>
+          </div>
+        )}
+        {['stop', 'cancel'].includes(event.lastAction) && (
+          <div>
+            <dt>Last work action</dt>
+            <dd>
+              {event.lastAction === 'stop' ? 'Stopped' : 'Cancelled'} · Ready to
+              pick again
+            </dd>
+          </div>
+        )}
+        <div>
           <dt>Task type</dt>
           <dd>{event.type || 'Not recorded'}</dd>
         </div>
@@ -412,12 +448,17 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
           Close
         </button>
         {confirm ? (
-          <button className="danger-button" disabled={busy} onClick={cancel}>
+          <button
+            className="danger-button"
+            disabled={busy || event.status === 'in_progress'}
+            onClick={cancel}
+          >
             {busy ? 'Cancelling…' : 'Yes, cancel event'}
           </button>
         ) : (
           <button
             className="text-button danger-text"
+            disabled={event.status === 'in_progress'}
             onClick={() => setConfirm(true)}
           >
             Cancel event
@@ -437,6 +478,7 @@ export default function ModeratorCalendar() {
   const [monthExpanded, setMonthExpanded] = useState(false)
   const [slot, setSlot] = useState(() => daySlot(today))
   const [revision, setRevision] = useState(0)
+  const [poll, setPoll] = useState(0)
   const [snapshot, setSnapshot] = useState(null)
   const [editor, setEditor] = useState(null)
   const [details, setDetails] = useState(null)
@@ -445,8 +487,8 @@ export default function ModeratorCalendar() {
   const days = monthDays(month)
   const from = days[0].toUTC().toISO()
   const to = days[41].plus({ days: 1 }).toUTC().toISO()
-  const key = `${from}:${to}:${revision}`
-  const loading = snapshot?.key !== key
+  const key = `${from}:${to}:${revision}:${poll}`
+  const loading = snapshot?.from !== from || snapshot?.to !== to
   const events = loading ? [] : snapshot.events || []
   const error = !loading && snapshot.error
   const selectedEvents = events.filter((event) =>
@@ -461,6 +503,17 @@ export default function ModeratorCalendar() {
 
   useEffect(() => {
     document.title = 'TJ | Moderator calendar'
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setPoll((value) => value + 1)
+    }
+    const timer = window.setInterval(refresh, 10000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
   const onSessionError = useCallback(
     (error) => {
@@ -479,17 +532,27 @@ export default function ModeratorCalendar() {
       cache: 'no-store',
     })
       .then((data) => {
-        if (!controller.signal.aborted) setSnapshot({ key, ...data })
+        if (!controller.signal.aborted) setSnapshot({ key, from, to, ...data })
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
           onSessionError(error)
-          setSnapshot({ key, error: error.message })
+          setSnapshot((previous) => ({
+            ...(previous?.from === from && previous?.to === to ? previous : {}),
+            key,
+            from,
+            to,
+            error: error.message,
+          }))
         }
       })
     return () => controller.abort()
   }, [from, to, key, onSessionError])
-  const availability = useAvailability(slot, revision, onSessionError)
+  const availability = useAvailability(
+    slot,
+    `${revision}:${poll}`,
+    onSessionError,
+  )
 
   function selectDay(day) {
     setMonthExpanded(false)
@@ -749,6 +812,7 @@ export default function ModeratorCalendar() {
                     />
                     <span className="agenda-event-body">
                       <strong>{event.title}</strong>
+                      <TaskStatus status={event.status} />
                       <span>
                         {eventTimeLabel(event)} · {event.employee.publicName}
                         {event.type && ` · ${event.type}`}
@@ -859,6 +923,7 @@ export default function ModeratorCalendar() {
                         <div key={event._id}>
                           <button onClick={() => showEvent(event)}>
                             <strong>{event.title}</strong>
+                            <TaskStatus status={event.status} />
                             <span>
                               {eventTimeLabel(event)}
                               {event.type && ` · ${event.type}`}
@@ -892,7 +957,7 @@ export default function ModeratorCalendar() {
       )}
       {details && (
         <EventDetails
-          event={details}
+          event={events.find((event) => event._id === details._id) || details}
           onClose={() => setDetails(null)}
           onSessionError={onSessionError}
           onDeleted={(event) => {

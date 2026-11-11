@@ -1,0 +1,95 @@
+.active-workspace {
+  max-width: 840px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.active-work-heading .eyebrow {
+  color: #62794a;
+  margin: 0 0 14px;
+}
+.active-work-heading h1 {
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 650;
+  margin: 16px 0 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.active-work-heading .muted {
+  margin: 0;
+}
+.active-work-details {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.active-work-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
+  background: #f7f9f6;
+  border-top: 1px solid var(--line);
+}
+.active-work-actions button {
+  min-height: 52px;
+  white-space: normal;
+}
+.active-work-saving {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #627255;
+  font-size: 14px;
+}
+.employee-start-action {
+  padding: 0 24px 24px;
+}
+.employee-start-action > button {
+  width: 100%;
+}
+.employee-start-action > p {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.admin-modal .employee-start-action {
+  padding: 0 0 24px;
+}
+.employee-task-summary > .task-status {
+  margin-top: 8px;
+}
+.employee-task-table td > .task-status {
+  font-size: 12px;
+  margin: 0;
+}
+.work-access-state {
+  display: block;
+  padding: 48px 20px;
+}
+.work-access-state > div {
+  max-width: 500px;
+  margin: 0 auto;
+}
+.work-access-state button {
+  margin: 12px 12px 0 0;
+}
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .active-workspace {
+    gap: 20px;
+    padding-bottom: 0;
+  }
+  .active-work-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .active-work-actions .primary-button {
+    grid-column: 1 / -1;
+  }
+  .employee-start-action {
+    padding-inline: 16px;
+  }
+}

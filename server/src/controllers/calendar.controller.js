@@ -4,6 +4,7 @@ import {
   getAvailability,
   listCalendarEvents,
   listEmployeeTasks,
+  performTaskAction,
   validateRange,
 } from '../services/calendar.service.js'
 
@@ -14,6 +15,21 @@ export async function getEvents(req, res) {
 
 export async function getAssignedTasks(req, res) {
   res.json({ tasks: await listEmployeeTasks(req.user) })
+}
+
+export async function updateAssignedTask(req, res) {
+  const tasks = await performTaskAction(req.params.id, req.body, req.user)
+  res.locals.activityAction = {
+    start: 'task.started',
+    finish: 'task.finished',
+    stop: 'task.stopped',
+    cancel: 'task.cancelled',
+  }[req.body.action]
+  res.locals.activitySubject = {
+    id: req.params.id,
+    name: tasks.find((task) => task._id.toString() === req.params.id)?.title,
+  }
+  res.json({ tasks })
 }
 
 export async function getEmployeeAvailability(req, res) {

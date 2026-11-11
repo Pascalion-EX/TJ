@@ -1,10 +1,24 @@
 import mongoose from 'mongoose'
-import { TASK_TYPES } from '../../../shared/tasks.js'
+import {
+  TASK_ACTIONS,
+  TASK_STATUS_LABELS,
+  TASK_TYPES,
+} from '../../../shared/tasks.js'
 
 const eventSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 140 },
   type: { type: String, required: true, enum: TASK_TYPES },
   address: { type: String, required: true, trim: true, maxlength: 500 },
+  status: {
+    type: String,
+    enum: Object.keys(TASK_STATUS_LABELS),
+    default: 'waiting',
+  },
+  version: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+  startedAt: { type: Date, default: null },
+  finishedAt: { type: Date, default: null },
+  statusChangedAt: { type: Date, default: null },
+  lastAction: { type: String, enum: TASK_ACTIONS },
   startAt: { type: Date, required: true },
   endAt: {
     type: Date,

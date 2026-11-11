@@ -7,6 +7,7 @@ import {
   getEmployeeAvailability,
   getEvents,
   getAssignedTasks,
+  updateAssignedTask,
 } from '../controllers/calendar.controller.js'
 
 export const portalRoutes = Router()
@@ -24,3 +25,4 @@ export const employeeRoutes = Router()
 employeeRoutes.use(authenticate, requireRole('Employess'))
 employeeRoutes.get('/me', getPortalProfile)
 employeeRoutes.get('/tasks', getAssignedTasks)
+employeeRoutes.post('/tasks/:id/action', updateAssignedTask)

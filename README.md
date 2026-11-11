@@ -154,8 +154,8 @@ and a paginated activity history. Filter by inclusive Cairo calendar dates (up t
 
 Tracking starts with this feature and records successful sign-ins, sign-outs,
 portal access checks, user list views, account changes, calendar views,
-availability checks, event creation, event cancellation, and employee task list
-views. Session restoration and
+availability checks, event creation, event cancellation, employee task list
+views, and job start, finish, stop, and cancel actions. Session restoration and
 statistics refreshes are excluded. Counts measure successful server requests;
 they do not measure time spent on the site or employee work completed.
 
@@ -201,11 +201,28 @@ Employee schedules use a unique employee index and embed job records. The overla
 
 ## Employee tasks
 
-Open `/employee` to see a table of moderator-assigned tasks on the right. Select a row or its task button to open the task's detail card on the left. The card shows the title, task type, assigned employee, address, start and end times, notes, assigning person's name, and creation time. On phones, task rows include the type and schedule, and selecting a task opens a full-screen detail dialog. All dates and times use `Africa/Cairo`.
+Open `/employee` to see a table of moderator-assigned tasks on the right. Select a row or its task button to open the task's detail card on the left. The card shows the title, task type, status, assigned employee, address, scheduled times, notes, assigning person's name, and creation time. On phones, task rows include the status, type, and schedule, and selecting a task opens a full-screen detail dialog. All dates and times use `Africa/Cairo`.
 
-`GET /api/employee/tasks` returns `{ tasks }` from the signed-in employee's own schedule, sorted by start time. The API uses the authenticated account and ignores client-supplied employee IDs. Employees cannot see another employee's tasks or create, change, or cancel assignments. Admins can open the page using the existing portal permissions; the endpoint still returns only assignments for the signed-in account.
+`GET /api/employee/tasks` returns `{ tasks }` from the signed-in employee's own schedule, sorted by start time. The API uses the authenticated account and ignores client-supplied employee IDs. Employees can update the work status of their own jobs; creating, editing, and removing assignments remains restricted to moderators and admins. Admins can open the page using the existing portal permissions; the endpoint still returns only assignments for the signed-in account.
 
-Use **Refresh tasks** to retrieve new assignments and cancellations. The list also refreshes when the browser window regains focus. A refreshed selection uses the current task data, and cancelled tasks no longer appear. Addresses display as text in the employee card; GPS and map location integration remain future work.
+Use **Refresh tasks** to retrieve assignments and changes. Both employee tasks and the moderator calendar also refresh every 10 seconds while visible, and when the browser window regains focus. Task statuses update in the daily agenda, busy-job list, and open moderator detail card. Addresses display as text in the employee card; GPS and map location integration remain future work.
+
+### Working on a job
+
+Select a waiting task and press **Start job** to enter the locked work screen. Normal app navigation and task selection are replaced by the current job and three actions. Reloading the page or navigating to another app URL restores this screen until the job is finished, stopped, or cancelled. Each employee can have only one job in progress, including across multiple tabs or devices.
+
+| Action       | Required status | Result                                                 |
+| ------------ | --------------- | ------------------------------------------------------ |
+| Start job    | Waiting         | In progress; opens the locked work screen              |
+| Job finished | In progress     | Completed; returns to the task list                    |
+| Stop job     | In progress     | Waiting; keeps the same assignment ready to pick again |
+| Cancel job   | In progress     | Waiting; keeps the same assignment ready to pick again |
+
+Completed jobs remain visible for inspection and cannot be started again. Stopping or cancelling work preserves the task's identity, employee, scheduled times, address, and notes. The last work action is shown in details. Moderators cannot remove an assignment while it is in progress.
+
+`POST /api/employee/tasks/:id/action` accepts `{ "action": "start|finish|stop|cancel", "version": 0 }` using the current task version returned by the API, and returns the employee's updated `{ tasks }`. The server sets work timestamps and increments the version. Conditional updates to the employee's schedule prevent simultaneous active jobs and reject duplicate or stale actions with `409`, including actions from a previous attempt after a job restarts. Unknown or unowned tasks return `404`.
+
+Calendar and employee APIs include `status`, `version`, `startedAt`, `finishedAt`, `statusChangedAt`, and `lastAction`. Status values are `waiting`, `in_progress`, and `completed`. Existing jobs without status/version fields behave as waiting at version zero; they require no migration before entering the workflow. Work start and finish times are separate from the original scheduled times.
 
 ## Phone layouts
 

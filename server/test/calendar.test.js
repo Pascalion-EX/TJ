@@ -53,13 +53,24 @@ beforeEach((t) => {
     toArray: async () => [...schedules.values()],
   }))
   t.mock.method(EmployeeSchedule.collection, 'findOne', async (filter) => {
-    assert.ok(mongoose.isObjectIdOrHexString(filter.employee))
-    return schedules.get(filter.employee.toString()) || null
+    if (filter.employee) {
+      assert.ok(mongoose.isObjectIdOrHexString(filter.employee))
+      return schedules.get(filter.employee.toString()) || null
+    }
+    const match = filter.events.$elemMatch
+    return (
+      [...schedules.values()].find((schedule) =>
+        schedule.events.some(
+          (event) =>
+            event._id.equals(match._id) && event.status === match.status,
+        ),
+      ) || null
+    )
   })
   t.mock.method(
     EmployeeSchedule.collection,
     'updateOne',
-    async (filter, update, options) => {
+    async (filter, update, options = {}) => {
       if (options.upsert) {
         const key = filter.employee.toString()
         if (!schedules.has(key))
@@ -89,8 +100,47 @@ beforeEach((t) => {
         schedule.events.push(update.$push.events.toObject())
         return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
       }
+      if (update.$inc) {
+        const schedule = schedules.get(filter.employee.toString())
+        const match = filter.events.$elemMatch
+        assert.equal(
+          options.arrayFilters[0]['task._id'].toString(),
+          match._id.toString(),
+        )
+        const matches = (actual, expected) =>
+          expected?.$in
+            ? expected.$in.some(
+                (value) =>
+                  value === actual || (value == null && actual == null),
+              )
+            : actual === expected
+        const event = schedule?.events.find(
+          (event) =>
+            event._id.equals(match._id) &&
+            matches(event.status, match.status) &&
+            matches(event.version, match.version),
+        )
+        if (
+          !event ||
+          (filter.$nor &&
+            schedule.events.some((event) => event.status === 'in_progress'))
+        )
+          return { acknowledged: true, matchedCount: 0, modifiedCount: 0 }
+        if (filter.$nor)
+          assert.deepEqual(filter.$nor, [
+            { events: { $elemMatch: { status: 'in_progress' } } },
+          ])
+        for (const [path, value] of Object.entries(update.$set))
+          event[path.split('.').at(-1)] = value
+        event.version = (event.version || 0) + 1
+        return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
+      }
+      const match = filter.events.$elemMatch
       const schedule = [...schedules.values()].find((schedule) =>
-        schedule.events.some((event) => event._id.equals(filter['events._id'])),
+        schedule.events.some(
+          (event) =>
+            event._id.equals(match._id) && event.status !== match.status.$ne,
+        ),
       )
       if (!schedule)
         return { acknowledged: true, matchedCount: 0, modifiedCount: 0 }
@@ -120,6 +170,19 @@ function availability(start = startAt, end = endAt, user = moderator) {
   return request(app)
     .get('/api/mod/availability')
     .query({ startAt: start, endAt: end })
+    .set('Cookie', sessionCookie(user))
+}
+
+function jobAction(id, action, version = 0, user = alice) {
+  return request(app)
+    .post(`/api/employee/tasks/${id}/action`)
+    .set('Cookie', sessionCookie(user))
+    .send({ action, version })
+}
+
+function employeeTasks(user = alice) {
+  return request(app)
+    .get('/api/employee/tasks')
     .set('Cookie', sessionCookie(user))
 }
 
@@ -471,10 +534,16 @@ test('employees receive only their own assigned tasks with full job details in s
       'createdAt',
       'employee',
       'endAt',
+      'finishedAt',
+      'lastAction',
       'notes',
       'startAt',
+      'startedAt',
+      'status',
+      'statusChangedAt',
       'title',
       'type',
+      'version',
     ])
     assert.equal(task.employee.password, undefined)
     assert.equal(task.employee.sessionVersion, undefined)
@@ -514,7 +583,7 @@ test('employee task queries cannot select another employee or use forged role he
   )
 })
 
-test('employee tasks require a valid Employee or Admin session and remain read-only', async () => {
+test('employee tasks require a valid Employee or Admin session and cannot create assignments', async () => {
   await request(app).get('/api/employee/tasks').expect(401)
   await request(app)
     .get('/api/employee/tasks')
@@ -572,4 +641,258 @@ test('employee task details support legacy assignments and missing creator accou
   assert.equal(response.body.tasks[0].address, '')
   assert.equal(response.body.tasks[0].assignedBy, '')
   assert.equal(response.body.tasks[0].title, 'Installation')
+})
+
+test('starting a waiting job persists its state and exposes it to both portals', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  assert.equal(created.status, 'waiting')
+  assert.equal(created.version, 0)
+  const { body } = await jobAction(created._id, 'start').expect(200)
+  const active = body.tasks[0]
+  assert.equal(active.status, 'in_progress')
+  assert.equal(active.version, 1)
+  assert.equal(active.lastAction, 'start')
+  assert.ok(active.startedAt)
+  assert.equal(active.finishedAt, null)
+  assert.equal(active.statusChangedAt, active.startedAt)
+  const stored = schedules.get(alice._id.toString()).events[0]
+  assert.equal(stored.status, 'in_progress')
+  assert.ok(stored.startedAt instanceof Date)
+  const restored = await employeeTasks().expect(200)
+  assert.equal(restored.body.tasks[0].status, 'in_progress')
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.equal(calendar.body.events[0].status, 'in_progress')
+  assert.equal(calendar.body.events[0].startedAt, active.startedAt)
+  const busy = await availability().expect(200)
+  assert.equal(busy.body.busy[0].events[0].status, 'in_progress')
+  const activity = activityEntries.find(
+    (entry) => entry.action === 'task.started',
+  )
+  assert.ok(activity.actorId.equals(alice._id))
+  assert.equal(activity.subjectId, created._id)
+  assert.equal(activity.subjectName, created.title)
+})
+
+test('finishing completes the active job and prevents it from being started again', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  const started = (await jobAction(created._id, 'start').expect(200)).body
+    .tasks[0]
+  const finished = (await jobAction(created._id, 'finish', 1).expect(200)).body
+    .tasks[0]
+  assert.equal(finished.status, 'completed')
+  assert.equal(finished.version, 2)
+  assert.equal(finished.lastAction, 'finish')
+  assert.equal(finished.startedAt, started.startedAt)
+  assert.ok(new Date(finished.finishedAt) >= new Date(started.startedAt))
+  await jobAction(created._id, 'finish', 1).expect(409)
+  await jobAction(created._id, 'start', 2).expect(409)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'task.finished').length,
+    1,
+  )
+  const second = (
+    await eventRequest({
+      startAt: endAt,
+      endAt: '2026-10-27T11:00:00Z',
+    }).expect(201)
+  ).body.event
+  await jobAction(second._id, 'start').expect(200)
+})
+
+for (const action of ['stop', 'cancel']) {
+  test(`${action} returns the same job to waiting and permits another work session`, async () => {
+    const created = (await eventRequest().expect(201)).body.event
+    await jobAction(created._id, 'start').expect(200)
+    const returned = (await jobAction(created._id, action, 1).expect(200)).body
+      .tasks[0]
+    assert.equal(returned._id, created._id)
+    assert.equal(returned.status, 'waiting')
+    assert.equal(returned.version, 2)
+    assert.equal(returned.lastAction, action)
+    assert.equal(returned.startedAt, null)
+    assert.equal(returned.finishedAt, null)
+    for (const field of ['title', 'type', 'address', 'startAt', 'endAt'])
+      assert.equal(returned[field], created[field])
+    const calendar = await request(app)
+      .get('/api/mod/events')
+      .query({ from: startAt, to: endAt })
+      .set('Cookie', sessionCookie(moderator))
+      .expect(200)
+    assert.equal(calendar.body.events[0].status, 'waiting')
+    assert.equal(calendar.body.events[0].lastAction, action)
+    await jobAction(created._id, 'start', 2).expect(200)
+    // A late finish from the previous attempt cannot finish the restarted job.
+    await jobAction(created._id, 'finish', 1).expect(409)
+    const restored = await employeeTasks().expect(200)
+    assert.equal(restored.body.tasks[0].status, 'in_progress')
+    assert.equal(restored.body.tasks[0].version, 3)
+    const activity = action === 'stop' ? 'task.stopped' : 'task.cancelled'
+    assert.equal(
+      activityEntries.filter((entry) => entry.action === activity).length,
+      1,
+    )
+  })
+}
+
+test('concurrent starts of different jobs allow only one active job per employee', async () => {
+  const first = (await eventRequest().expect(201)).body.event
+  const second = (
+    await eventRequest({
+      startAt: endAt,
+      endAt: '2026-10-27T11:00:00Z',
+    }).expect(201)
+  ).body.event
+  const responses = await Promise.all([
+    jobAction(first._id, 'start'),
+    jobAction(second._id, 'start'),
+  ])
+  assert.deepEqual(
+    responses.map((response) => response.status).sort(),
+    [200, 409],
+  )
+  assert.equal(
+    schedules
+      .get(alice._id.toString())
+      .events.filter((event) => event.status === 'in_progress').length,
+    1,
+  )
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'task.started').length,
+    1,
+  )
+})
+
+test('duplicate starts and competing finish/stop requests apply each version at most once', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  const starts = await Promise.all([
+    jobAction(created._id, 'start'),
+    jobAction(created._id, 'start'),
+  ])
+  assert.deepEqual(starts.map((response) => response.status).sort(), [200, 409])
+  const endings = await Promise.all([
+    jobAction(created._id, 'finish', 1),
+    jobAction(created._id, 'stop', 1),
+  ])
+  assert.deepEqual(
+    endings.map((response) => response.status).sort(),
+    [200, 409],
+  )
+  const stored = schedules.get(alice._id.toString()).events[0]
+  assert.equal(stored.version, 2)
+  assert.ok(['completed', 'waiting'].includes(stored.status))
+})
+
+test('job actions enforce ownership, authentication, current state, and strict input validation', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  await jobAction(created._id, 'start', 0, bob).expect(404)
+  await jobAction(created._id, 'start', 0, moderator).expect(403)
+  await request(app)
+    .post(`/api/employee/tasks/${created._id}/action`)
+    .send({ action: 'start', version: 0 })
+    .expect(401)
+  await jobAction('invalid', 'start').expect(400)
+  await jobAction(new mongoose.Types.ObjectId().toString(), 'start').expect(404)
+  for (const action of ['finish', 'stop', 'cancel'])
+    await jobAction(created._id, action).expect(409)
+  for (const body of [
+    {},
+    { action: 'invalid', version: 0 },
+    { action: 'start' },
+    { action: 'start', version: '0' },
+    { action: 'start', version: -1 },
+    { action: 'start', version: 0.5 },
+    { action: 'start', version: Number.MAX_VALUE },
+    { action: 'start', version: 0, employeeId: bob._id.toString() },
+    { action: 'start', version: 0, status: 'completed' },
+    { action: 'start', version: 0, startedAt: '2000-01-01T00:00:00Z' },
+  ])
+    await request(app)
+      .post(`/api/employee/tasks/${created._id}/action`)
+      .set('Cookie', sessionCookie(alice))
+      .send(body)
+      .expect(400)
+  assert.equal(schedules.get(alice._id.toString()).events[0].version, 0)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action.startsWith('task.')).length,
+    0,
+  )
+})
+
+test('an active job cannot be removed from the moderator calendar', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  await jobAction(created._id, 'start').expect(200)
+  await request(app)
+    .delete(`/api/mod/events/${created._id}`)
+    .set('Cookie', sessionCookie(moderator))
+    .expect(409)
+  assert.equal(schedules.get(alice._id.toString()).events.length, 1)
+  await jobAction(created._id, 'stop', 1).expect(200)
+  await request(app)
+    .delete(`/api/mod/events/${created._id}`)
+    .set('Cookie', sessionCookie(moderator))
+    .expect(204)
+})
+
+test('legacy assignments without a status or version can enter the job workflow', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  const event = schedules.get(alice._id.toString()).events[0]
+  delete event.status
+  delete event.version
+  const listed = (await employeeTasks().expect(200)).body.tasks[0]
+  assert.equal(listed.status, 'waiting')
+  assert.equal(listed.version, 0)
+  const active = (await jobAction(created._id, 'start').expect(200)).body
+    .tasks[0]
+  assert.equal(active.status, 'in_progress')
+  assert.equal(active.version, 1)
+})
+
+test('starting and removing an assignment concurrently cannot erase active work', async () => {
+  const created = (await eventRequest().expect(201)).body.event
+  const [started, removed] = await Promise.all([
+    jobAction(created._id, 'start'),
+    request(app)
+      .delete(`/api/mod/events/${created._id}`)
+      .set('Cookie', sessionCookie(moderator)),
+  ])
+  if (started.status === 200) {
+    assert.equal(removed.status, 409)
+    assert.equal(
+      schedules.get(alice._id.toString()).events[0].status,
+      'in_progress',
+    )
+  } else {
+    assert.equal(started.status, 404)
+    assert.equal(removed.status, 204)
+    assert.equal(schedules.get(alice._id.toString()).events.length, 0)
+  }
+})
+
+test('the model validates job statuses and nonnegative integer versions', async () => {
+  const base = {
+    title: 'Site visit',
+    type: 'Overlook',
+    address: 'Cairo',
+    startAt,
+    endAt,
+    createdBy: moderator._id,
+  }
+  for (const invalid of [
+    { status: 'unknown' },
+    { version: -1 },
+    { version: 0.5 },
+  ]) {
+    await assert.rejects(
+      new EmployeeSchedule({
+        employee: alice._id,
+        employeeName: 'Alice',
+        events: [{ ...base, ...invalid }],
+      }).validate(),
+      { name: 'ValidationError' },
+    )
+  }
 })

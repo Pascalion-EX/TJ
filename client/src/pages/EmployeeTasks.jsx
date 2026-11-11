@@ -1,81 +1,50 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
-import { api } from '../lib/api.js'
-import { useAuth } from '../lib/auth.js'
+import TaskInfo from '../components/TaskInfo.jsx'
+import TaskStatus from '../components/TaskStatus.jsx'
+import { useEmployeeWork } from '../lib/employee-work.js'
 import { calendarTime, eventTimeLabel } from '../lib/calendar.js'
 import { usePhoneLayout } from '../lib/responsive.js'
 import './employee.css'
 
-function TaskInfo({ task }) {
+function StartTask({ task }) {
+  const { act, busy, actionError } = useEmployeeWork()
   return (
-    <dl className="employee-task-info">
-      <div>
-        <dt>Task type</dt>
-        <dd>{task.type || 'Not recorded'}</dd>
-      </div>
-      <div>
-        <dt>Assigned employee</dt>
-        <dd>{task.employee.publicName}</dd>
-      </div>
-      <div>
-        <dt>Starts · Cairo time</dt>
-        <dd>
-          <time dateTime={task.startAt}>
-            {calendarTime(task.startAt).toFormat('ccc, d LLL yyyy · HH:mm')}
-          </time>
-        </dd>
-      </div>
-      <div>
-        <dt>Ends · Cairo time</dt>
-        <dd>
-          <time dateTime={task.endAt}>
-            {calendarTime(task.endAt).toFormat('ccc, d LLL yyyy · HH:mm')}
-          </time>
-        </dd>
-      </div>
-      <div className="employee-task-info-wide">
-        <dt>Address</dt>
-        <dd className="employee-task-address">
-          <Icon name="mapPin" />
-          <span>{task.address || 'Not recorded'}</span>
-        </dd>
-      </div>
-      <div className="employee-task-info-wide">
-        <dt>Notes</dt>
-        <dd className="employee-task-notes">
-          {task.notes || 'No additional notes.'}
-        </dd>
-      </div>
-      <div>
-        <dt>Assigned by</dt>
-        <dd>{task.assignedBy || 'Account unavailable'}</dd>
-      </div>
-      <div>
-        <dt>Created · Cairo time</dt>
-        <dd>
-          {task.createdAt ? (
-            <time dateTime={task.createdAt}>
-              {calendarTime(task.createdAt).toFormat('d LLL yyyy · HH:mm')}
-            </time>
-          ) : (
-            'Not recorded'
-          )}
-        </dd>
-      </div>
-    </dl>
+    <div className="employee-start-action">
+      {actionError && (
+        <p className="admin-alert error" role="alert">
+          {actionError}
+        </p>
+      )}
+      {!task.status || task.status === 'waiting' ? (
+        <button
+          type="button"
+          className="primary-button"
+          disabled={busy}
+          onClick={() => act(task, 'start')}
+        >
+          {busy ? 'Starting…' : 'Start job'}
+        </button>
+      ) : (
+        <p className="muted">This job is completed.</p>
+      )}
+    </div>
   )
 }
 
 function TaskDetails({ task, headingRef, onClose, phone }) {
+  const { busy } = useEmployeeWork()
   if (phone) {
     return task ? (
       <PortalModal
         id="employee-task-details"
         title={task.title}
         onClose={onClose}
+        busy={busy}
       >
         <TaskInfo task={task} />
+        <StartTask task={task} />
       </PortalModal>
     ) : null
   }
@@ -98,12 +67,14 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
               type="button"
               className="icon-button"
               onClick={onClose}
+              disabled={busy}
               aria-label="Close task details"
             >
               <Icon name="close" />
             </button>
           </div>
           <TaskInfo task={task} />
+          <StartTask task={task} />
         </>
       ) : (
         <div className="employee-task-placeholder">
@@ -123,55 +94,29 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
 }
 
 export default function EmployeeTasks() {
-  const { session, clearSession, signOut } = useAuth()
-  const [revision, setRevision] = useState(0)
-  const [snapshot, setSnapshot] = useState(null)
+  const { tasks, refreshing, busy, error, refresh } = useEmployeeWork()
   const [selectedId, setSelectedId] = useState('')
   const headingRef = useRef(null)
   const phone = usePhoneLayout()
-  const key = `${session.user._id}:${revision}`
-  const loading = snapshot?.key !== key
-  const error = !loading && snapshot.error
-  const tasks = loading ? [] : snapshot.tasks || []
+  const loading = refreshing && !tasks.length
   const selectedTask = tasks.find((task) => task._id === selectedId)
-  const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
   useEffect(() => {
     document.title = 'TJ | My tasks'
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
-  }, [refresh])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api('/employee/tasks', {
-      signal: controller.signal,
-      cache: 'no-store',
-    })
-      .then((data) => {
-        if (!controller.signal.aborted) setSnapshot({ key, ...data })
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return
-        if (error.status === 401)
-          clearSession('Please sign in again to continue.')
-        else if (error.status === 403)
-          void signOut('Your access has changed. Please sign in again.')
-        setSnapshot({ key, error: error.message })
-      })
-    return () => controller.abort()
-  }, [key, clearSession, signOut])
+  }, [])
 
   useEffect(() => {
     if (selectedId) headingRef.current?.focus()
   }, [selectedId])
 
   function selectTask(id) {
+    if (busy) return
     setSelectedId(id)
     if (id === selectedId) headingRef.current?.focus()
   }
 
   function closeDetails() {
+    if (busy) return
     document.getElementById(`employee-task-${selectedId}`)?.focus()
     setSelectedId('')
   }
@@ -190,10 +135,10 @@ export default function EmployeeTasks() {
           type="button"
           className="secondary-button"
           onClick={refresh}
-          disabled={loading}
+          disabled={refreshing || busy}
         >
           <Icon name="refresh" />
-          {loading ? 'Refreshing…' : 'Refresh tasks'}
+          {refreshing ? 'Refreshing…' : 'Refresh tasks'}
         </button>
       </div>
       <div className="employee-task-layout">
@@ -248,6 +193,9 @@ export default function EmployeeTasks() {
                       Type
                     </th>
                     <th scope="col" className="employee-desktop-column">
+                      Status
+                    </th>
+                    <th scope="col" className="employee-desktop-column">
                       Schedule
                     </th>
                   </tr>
@@ -265,6 +213,7 @@ export default function EmployeeTasks() {
                         <button
                           type="button"
                           id={`employee-task-${task._id}`}
+                          disabled={busy}
                           onClick={(event) => {
                             event.stopPropagation()
                             selectTask(task._id)
@@ -275,6 +224,7 @@ export default function EmployeeTasks() {
                           <span className="employee-task-summary">
                             <span>{task.title}</span>
                             <span className="employee-mobile-meta">
+                              <TaskStatus status={task.status} />
                               <span>{task.type || 'Not recorded'}</span>
                               <span>
                                 {calendarTime(task.startAt).toFormat(
@@ -290,6 +240,9 @@ export default function EmployeeTasks() {
                       </th>
                       <td className="employee-desktop-column">
                         {task.type || 'Not recorded'}
+                      </td>
+                      <td className="employee-desktop-column">
+                        <TaskStatus status={task.status} />
                       </td>
                       <td className="employee-desktop-column">
                         <time dateTime={task.startAt}>

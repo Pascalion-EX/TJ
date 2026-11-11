@@ -1,0 +1,23 @@
+.task-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.task-status.task-status-waiting {
+  color: #765d26;
+  background: #faf0d9;
+}
+.task-status.task-status-in_progress {
+  color: #275c83;
+  background: #e7f2fb;
+}
+.task-status.task-status-completed {
+  color: #32683a;
+  background: #e6f4e6;
+}
