@@ -92,4 +92,20 @@
   .employee-start-action {
     padding-inline: 16px;
   }
+  .admin-modal .employee-start-action {
+    position: sticky;
+    bottom: calc(-24px - env(safe-area-inset-bottom));
+    margin-inline: -16px;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: #fff;
+  }
+}
+@media (min-width: 701px) and (max-height: 500px) and (pointer: coarse) {
+  .active-work-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .active-work-actions .primary-button {
+    grid-column: auto;
+  }
 }
