@@ -19,6 +19,10 @@ export const ACTIVITY_ACTIONS = {
   'availability.checked': 'Checked employee availability',
   'event.created': 'Created an event',
   'event.cancelled': 'Cancelled an event',
+  'tracking.started': 'Started location sharing',
+  'tracking.stopped': 'Stopped location sharing',
+  'tracking.viewed': 'Viewed employee locations',
+  'tracking.history': 'Viewed location history',
 }
 
 const activitySchema = new mongoose.Schema(

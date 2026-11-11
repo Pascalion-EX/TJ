@@ -52,4 +52,6 @@ export const env = {
   jwtTtlSeconds,
   cookieSameSite,
   cookieSecure,
+  redisUrl: process.env.REDIS_URL || '',
+  mapsDirectory: process.env.MAPS_DIRECTORY || '',
 }

@@ -7,6 +7,7 @@ import {
   performTaskAction,
   validateRange,
 } from '../services/calendar.service.js'
+import { endJobTracking } from '../services/tracking.service.js'
 
 export async function getEvents(req, res) {
   const range = validateRange(req.query.from, req.query.to)
@@ -19,6 +20,13 @@ export async function getAssignedTasks(req, res) {
 
 export async function updateAssignedTask(req, res) {
   const tasks = await performTaskAction(req.params.id, req.body, req.user)
+  if (req.body.action !== 'start') {
+    await endJobTracking(req.user._id, req.params.id)
+    req.app
+      .get('trackingIO')
+      ?.to('tracking-supervisors')
+      .emit('tracking:changed')
+  }
   res.locals.activityAction = {
     start: 'task.started',
     finish: 'task.finished',

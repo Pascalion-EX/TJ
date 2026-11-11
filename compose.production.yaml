@@ -1,0 +1,70 @@
+x-api: &api
+  build: .
+  restart: unless-stopped
+  environment:
+    NODE_ENV: production
+    PORT: 5000
+    CLIENT_ORIGIN: ${CLIENT_ORIGIN:?Set CLIENT_ORIGIN to the HTTPS site origin}
+    JWT_SECRET: ${JWT_SECRET:?Set a private random JWT_SECRET of at least 32 bytes}
+    MONGODB_URI: mongodb://mongodb:27017/tj
+    REDIS_URL: redis://redis:6379
+    COOKIE_SECURE: 'true'
+    COOKIE_SAME_SITE: lax
+    MAPS_DIRECTORY: /app/maps/data
+  volumes:
+    - ./maps/data:/app/maps/data:ro
+  depends_on:
+    mongodb:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - production_mongodb:/data/db
+    healthcheck:
+      test:
+        [
+          CMD,
+          mongosh,
+          --quiet,
+          --eval,
+          'quit(db.adminCommand("ping").ok ? 0 : 1)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  api1: *api
+  api2: *api
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS to your domain name}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api1, api2]
+
+volumes:
+  production_mongodb:
+  caddy_data:
+  caddy_config:

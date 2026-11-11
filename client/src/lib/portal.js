@@ -18,6 +18,12 @@ export const portals = [
     endpoint: '/employee/me',
   },
   {
+    path: '/mod/tracking',
+    role: 'Moderator',
+    label: 'Live tracking',
+    endpoint: '/mod/me',
+  },
+  {
     path: '/admin/statistics',
     role: 'Admin',
     label: 'Statistics',

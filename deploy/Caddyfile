@@ -1,0 +1,13 @@
+{$SITE_ADDRESS:localhost} {
+  handle /api/* {
+    reverse_proxy api1:5000 api2:5000
+  }
+  handle /socket.io/* {
+    reverse_proxy api1:5000 api2:5000
+  }
+  handle {
+    root * /srv
+    try_files {path} /index.html
+    file_server
+  }
+}

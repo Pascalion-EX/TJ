@@ -8,6 +8,8 @@ import healthRoutes from './routes/health.routes.js'
 import userRoutes from './routes/user.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import authRoutes from './routes/auth.routes.js'
+import trackingRoutes from './routes/tracking.routes.js'
+import mapsRoutes from './routes/maps.routes.js'
 import { requireTrustedOrigin } from './middleware/origin.middleware.js'
 import { trackActivity } from './middleware/activity.middleware.js'
 import {
@@ -21,7 +23,13 @@ const app = express()
 
 app.disable('x-powered-by')
 app.use(helmet())
-app.use(cors({ origin: env.clientOrigin, credentials: true }))
+app.use(
+  cors({
+    origin: env.clientOrigin,
+    credentials: true,
+    exposedHeaders: ['ETag', 'Content-Range', 'Accept-Ranges'],
+  }),
+)
 app.use(cookieParser())
 app.use(requireTrustedOrigin)
 app.use(express.json({ limit: '1mb' }))
@@ -35,6 +43,8 @@ app.use('/api/admin', adminRoutes)
 app.use('/api/portal', portalRoutes)
 app.use('/api/mod', modRoutes)
 app.use('/api/employee', employeeRoutes)
+app.use('/api/tracking', trackingRoutes)
+app.use('/api/maps', mapsRoutes)
 
 // Mount application routes above the fallback middleware.
 app.use(notFound)

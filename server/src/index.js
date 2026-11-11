@@ -1,5 +1,7 @@
 import mongoose from 'mongoose'
 import app from './app.js'
+import { createServer } from 'node:http'
+import { attachTrackingSocket } from './services/tracking-socket.service.js'
 import { connectDatabase } from './config/db.js'
 import { env } from './config/env.js'
 
@@ -21,7 +23,9 @@ try {
   )
 }
 
-const server = app.listen(env.port, () => {
+const server = createServer(app)
+const closeTracking = await attachTrackingSocket(server, app)
+server.listen(env.port, () => {
   console.log(`API listening at http://localhost:${env.port}`)
 })
 
@@ -39,12 +43,14 @@ function shutdown() {
   const timeout = setTimeout(() => process.exit(1), 10000)
   timeout.unref()
 
-  server.close(() => {
-    void mongoose.disconnect().then(
-      () => process.exit(0),
-      () => process.exit(1),
-    )
-  })
+  void closeTracking().then(() =>
+    server.close(() => {
+      void mongoose.disconnect().then(
+        () => process.exit(0),
+        () => process.exit(1),
+      )
+    }),
+  )
 }
 
 process.on('SIGINT', shutdown)

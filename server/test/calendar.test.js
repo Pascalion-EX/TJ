@@ -6,6 +6,7 @@ import express from 'express'
 import { trackActivity } from '../src/middleware/activity.middleware.js'
 import User from '../src/models/user.model.js'
 import EmployeeSchedule from '../src/models/employee-schedule.model.js'
+import { TrackingSession } from '../src/models/tracking.model.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
@@ -29,6 +30,9 @@ before(async () => {
 })
 
 beforeEach((t) => {
+  t.mock.method(TrackingSession.collection, 'updateMany', async () => ({
+    modifiedCount: 0,
+  }))
   activityEntries = []
   schedules = new Map()
   t.mock.method(
@@ -688,6 +692,12 @@ test('finishing completes the active job and prevents it from being started agai
   assert.equal(finished.lastAction, 'finish')
   assert.equal(finished.startedAt, started.startedAt)
   assert.ok(new Date(finished.finishedAt) >= new Date(started.startedAt))
+  const trackingEnd =
+    TrackingSession.collection.updateMany.mock.calls.at(-1).arguments
+  assert.ok(trackingEnd[0].employee.equals(alice._id))
+  assert.equal(String(trackingEnd[0].jobId), created._id)
+  assert.equal(trackingEnd[1].$set.active, false)
+  assert.equal(trackingEnd[1].$set.endReason, 'job_ended')
   await jobAction(created._id, 'finish', 1).expect(409)
   await jobAction(created._id, 'start', 2).expect(409)
   assert.equal(
@@ -715,6 +725,11 @@ for (const action of ['stop', 'cancel']) {
     assert.equal(returned.lastAction, action)
     assert.equal(returned.startedAt, null)
     assert.equal(returned.finishedAt, null)
+    assert.equal(
+      TrackingSession.collection.updateMany.mock.calls.at(-1).arguments[1].$set
+        .active,
+      false,
+    )
     for (const field of ['title', 'type', 'address', 'startAt', 'endAt'])
       assert.equal(returned[field], created[field])
     const calendar = await request(app)

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import TaskInfo from '../components/TaskInfo.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
+import TrackingControls from '../components/TrackingControls.jsx'
 import { useEmployeeWork } from '../lib/employee-work.js'
 import './employee.css'
 import './active-job.css'
@@ -28,6 +29,7 @@ export default function ActiveJob() {
             Finish, stop, or cancel this job before picking another task.
           </p>
         </header>
+        <TrackingControls task={task} />
         <section
           className="active-work-details"
           aria-label="Current job details"

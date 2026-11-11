@@ -22,7 +22,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d mongodb",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "maps:generate": "node maps/generate.mjs",
+    "maps:verify": "node maps/generate.mjs --verify"
   },
   "devDependencies": {
     "concurrently": "^10.0.6",

@@ -18,6 +18,11 @@ const routes = new Map([
   ['GET /api/mod/availability', 'availability.checked'],
   ['POST /api/mod/events', 'event.created'],
   ['DELETE /api/mod/events/:id', 'event.cancelled'],
+  ['POST /api/tracking/start', 'tracking.started'],
+  ['POST /api/tracking/stop', 'tracking.stopped'],
+  ['GET /api/tracking/live', 'tracking.viewed'],
+  ['GET /api/tracking/history/:id', 'tracking.history'],
+  ['GET /api/tracking/sessions/:id', 'tracking.history'],
 ])
 
 async function saveActivity(entry) {

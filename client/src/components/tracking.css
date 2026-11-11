@@ -1,0 +1,72 @@
+.tracking-controls {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 14px;
+}
+.tracking-control-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tracking-control-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.tracking-controls p {
+  line-height: 1.65;
+  margin: 12px 0;
+}
+.tracking-control-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tracking-control-actions button {
+  min-height: 48px;
+}
+.tracking-error {
+  color: #a33232;
+}
+.tracking-badge {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border-radius: 20px;
+  background: #eef0ed;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: #5d6758;
+}
+.tracking-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.tracking-badge.live {
+  color: #326543;
+  background: #eaf4e9;
+}
+.tracking-badge.stale {
+  color: #94621d;
+  background: #fff1d9;
+}
+.tracking-badge.unavailable {
+  color: #8b5855;
+  background: #f8ebe9;
+}
+@media (max-width: 700px) {
+  .tracking-controls {
+    padding: 16px;
+  }
+  .tracking-control-actions > button {
+    flex: 1 1 160px;
+  }
+}

@@ -48,6 +48,7 @@ function Routes() {
       '/admin',
       '/admin/statistics',
       '/mod',
+      '/mod/tracking',
       '/employee',
     ].includes(path)
   ) {

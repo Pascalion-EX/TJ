@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+maps/.cache/
+maps/data/
 .env
 .env.*
 !.env.example

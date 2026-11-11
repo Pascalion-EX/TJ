@@ -11,7 +11,7 @@ function unauthorized(res) {
   return res.status(401).json({ message: 'Please sign in to continue.' })
 }
 
-async function sessionUser(req) {
+export async function sessionUser(req) {
   const token = req.cookies?.[SESSION_COOKIE_NAME]
   if (typeof token !== 'string' || !token) return null
   let payload

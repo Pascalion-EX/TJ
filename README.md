@@ -170,7 +170,7 @@ required for persistence and reporting. Earlier activity cannot be reconstructed
 
 Open `/mod` to browse the monthly calendar, select a day to see its jobs, and create an event with a title, task type, address, employee, start/end time, and optional notes. Task type is required and must be one of `Fixing`, `Installation`, `Overlook`, or `Internal`. Every new task requires an address of up to 500 characters. All calendar inputs and labels use `Africa/Cairo`; API timestamps include a timezone and are stored as UTC instants. Overnight and multi-day events appear on each day they occupy.
 
-Task addresses are clickable in the daily agenda, busy jobs, and event details and open Google Maps in a new tab. The creation form also lets moderators check the address in Maps before saving. Address and type are returned by the calendar and availability APIs and retained with each assigned task for future location integration. GPS coordinates and live employee monitoring are not collected by this feature. Older events remain readable and show “Not recorded” for missing type or address in their details.
+Task addresses are clickable in the daily agenda, busy jobs, and event details and open Google Maps in a new tab. The creation form also lets moderators check the address in Maps before saving. Address and type are returned by the calendar and availability APIs. The separate job tracking feature below records employee GPS fixes with consent; textual task addresses are not automatically geocoded. Older events remain readable and show “Not recorded” for missing type or address in their details.
 
 The availability panel checks the entire selected interval. It lists employees who already have overlapping jobs, including their job titles and times, alongside employees who are free. Click **Assign** to create an event for a free employee. Event details also list other available employees. Cancelling an event removes it and frees that employee's time.
 
@@ -205,7 +205,7 @@ Open `/employee` to see a table of moderator-assigned tasks on the right. Select
 
 `GET /api/employee/tasks` returns `{ tasks }` from the signed-in employee's own schedule, sorted by start time. The API uses the authenticated account and ignores client-supplied employee IDs. Employees can update the work status of their own jobs; creating, editing, and removing assignments remains restricted to moderators and admins. Admins can open the page using the existing portal permissions; the endpoint still returns only assignments for the signed-in account.
 
-Use **Refresh tasks** to retrieve assignments and changes. Both employee tasks and the moderator calendar also refresh every 10 seconds while visible, and when the browser window regains focus. Task statuses update in the daily agenda, busy-job list, and open moderator detail card. Addresses display as text in the employee card; GPS and map location integration remain future work.
+Use **Refresh tasks** to retrieve assignments and changes. Both employee tasks and the moderator calendar also refresh every 10 seconds while visible, and when the browser window regains focus. Task statuses update in the daily agenda, busy-job list, and open moderator detail card. The active job screen also provides explicit location sharing controls.
 
 ### Working on a job
 
@@ -246,6 +246,39 @@ On phones, the moderator calendar prioritizes the selected day's agenda. Use the
 | `npm run format:check` | Check formatting                               |
 
 ## Environment and deployment
+
+### GPS tracking and generated maps
+
+Employees can press **Start location sharing** on the active job screen and grant browser location permission. GPS never starts just from opening the site. **Stop sharing** pauses capture immediately and ends the session on the server; a failed stop remains visible for retry. A page reload restores a paused session with a **Resume sharing** button. Finishing, stopping, or cancelling the job also ends its tracking session. Sessions are capped at 12 hours and cannot carry over into a restarted job.
+
+Admins and Moderators have access to **Live tracking** at `/mod/tracking`. It shows current employees, live/stale/unavailable states, last GPS fix time, accuracy, paths, and selectable past sessions. Live updates use authenticated Socket.IO invalidations followed by freshly authorized HTTP reads; a 15-second polling fallback handles reconnections. Stale means no fresh fix for 90 seconds. The browser cannot guarantee updates while the phone is locked, backgrounded, or closed. The controls explain this limitation and never silently restart capture after a reload.
+
+Location history, last-location cache and sessions have MongoDB TTL indexes with 30-day retention. Reads also exclude expired data immediately, rather than waiting for MongoDB's asynchronous TTL cleanup. The server derives employee identity from its session cookie, accepts only the employee's active job, rejects GPS accuracy worse than 200 metres and timestamps outside a two-minute window, and enforces a persisted 15-second upload interval across API replicas. Browser GPS is a reported observation, not proof of physical attendance. Tracking access/start/stop is recorded in the activity log without coordinates.
+
+The map covers **Cairo, Giza, New Cairo, and the New Administrative Capital**. Generate it with `npm run maps:generate`, then run `npm run maps:verify`. [Map build instructions](maps/README.md) describe coverage, disk/RAM needs, source data and self-hosted fonts/icons. The map uses MapLibre and a local PMTiles vector archive. No public OpenStreetMap tile server or paid map API is used. Map assets are served by the authenticated API at `/api/maps/*`, with byte-range support. Missing tiles show a clear message while the tracking list and history remain available.
+
+| Method | Tracking endpoint                              | Access                                                               |
+| ------ | ---------------------------------------------- | -------------------------------------------------------------------- |
+| GET    | `/api/tracking/current`                        | Employee's own current session                                       |
+| POST   | `/api/tracking/start`                          | Employee; `{ jobId, consent: true }`                                 |
+| POST   | `/api/tracking/location`                       | Employee; `{ sessionId, latitude, longitude, accuracy, recordedAt }` |
+| POST   | `/api/tracking/stop`                           | Employee; `{ sessionId }`                                            |
+| GET    | `/api/tracking/live`                           | Admin/Moderator                                                      |
+| GET    | `/api/tracking/history/:employeeId?before=...` | Admin/Moderator; 50 sessions per page                                |
+| GET    | `/api/tracking/sessions/:sessionId?after=...`  | Admin/Moderator; 1,000 fixes per page                                |
+
+Admins can also open the employee portal under the existing role policy; tracking operations still use only their own assigned jobs. Coordinates are stored as GeoJSON `[longitude, latitude]`. Data outside the generated coverage is still recorded and visible numerically; the basemap covers only the service region.
+
+### VPS Docker setup
+
+An optional [production Compose configuration](compose.production.yaml) runs two API replicas, shared MongoDB, private Redis and Caddy with automatic HTTPS. This creates a separate production database volume; it does not migrate an existing database. Use your existing database/proxy instead if already configured.
+
+1. Generate and verify `maps/data` before launching production.
+2. Copy `deploy/.env.example` to `deploy/.env`, set the domain and frontend HTTPS origin, and generate a private JWT secret. Point DNS at the VPS.
+3. Run `docker compose --env-file deploy/.env -f compose.production.yaml up -d --build`.
+4. Create the first Admin using the existing `create:admin` script inside one API container, passing its credentials through the environment.
+
+Only Caddy exposes ports. Redis shares Socket.IO invalidations between API replicas. Clients use the WebSocket transport, which avoids the sticky-session requirement of Socket.IO long polling. An existing reverse proxy must forward both `/api/*` and `/socket.io/*`, including WebSocket upgrades; do not compress PMTiles byte-range responses. HTTPS is required for browser GPS outside localhost. No deployment to a VPS is performed by local source changes.
 
 `server/.env.example` documents the backend port, allowed frontend origin, database URI, and runtime mode. `client/.env.example` documents the frontend API base URL and Vite proxy target. Restart the relevant server after changing environment files. Keep secrets in the backend environment; variables prefixed with `VITE_` are exposed to the browser.
 

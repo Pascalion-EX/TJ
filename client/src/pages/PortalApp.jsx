@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { navigate } from '../lib/navigation.js'
@@ -11,6 +11,7 @@ import PortalLogin from './PortalLogin.jsx'
 import StatisticsPage from './StatisticsPage.jsx'
 import EmployeeTasks from './EmployeeTasks.jsx'
 import './admin.css'
+const TrackingPage = lazy(() => import('./TrackingPage.jsx'))
 
 function Redirect({ to }) {
   useEffect(() => {
@@ -115,7 +116,13 @@ export default function PortalApp({ path }) {
   const portal = portals.find((portal) => portal.path === path)
   return (
     <ProtectedPortal key={portal.path} portal={portal}>
-      {portal.path === '/admin/statistics' ? (
+      {portal.path === '/mod/tracking' ? (
+        <PortalFrame>
+          <Suspense fallback={<p role="status">Loading tracking…</p>}>
+            <TrackingPage />
+          </Suspense>
+        </PortalFrame>
+      ) : portal.path === '/admin/statistics' ? (
         <StatisticsPage />
       ) : portal.role === 'Admin' ? (
         <AdminPage />
