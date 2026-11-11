@@ -13,6 +13,7 @@ const routes = new Map([
   ['PATCH /api/users/:id', 'user.updated'],
   ['DELETE /api/users/:id', 'user.deleted'],
   ['GET /api/mod/events', 'calendar.viewed'],
+  ['GET /api/employee/tasks', 'tasks.viewed'],
   ['GET /api/mod/availability', 'availability.checked'],
   ['POST /api/mod/events', 'event.created'],
   ['DELETE /api/mod/events/:id', 'event.cancelled'],

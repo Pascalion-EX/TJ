@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { DateTime } from 'luxon'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
+import { TASK_TYPES } from '../../../shared/tasks.js'
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
@@ -52,6 +53,8 @@ function eventDetails(event, employee) {
   return {
     _id: event._id,
     title: event.title,
+    type: event.type || '',
+    address: event.address || '',
     startAt: event.startAt,
     endAt: event.endAt,
     notes: event.notes,
@@ -89,6 +92,40 @@ export async function listCalendarEvents(range) {
     )
 }
 
+export async function listEmployeeTasks(employee) {
+  // Always scope assignments to the authenticated account, never a client ID.
+  const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
+    .select('events')
+    .lean()
+  if (!schedule?.events.length) return []
+  const authorIds = [
+    ...new Set(
+      schedule.events
+        .map((event) => event.createdBy?.toString())
+        .filter(Boolean),
+    ),
+  ]
+  const authors = await User.find({ _id: { $in: authorIds } })
+    .select('publicName username')
+    .lean()
+  const authorsById = new Map(
+    authors.map((author) => [author._id.toString(), author]),
+  )
+  return [...schedule.events]
+    .sort(
+      (first, second) =>
+        first.startAt - second.startAt ||
+        first.title.localeCompare(second.title),
+    )
+    .map((event) => {
+      const author = authorsById.get(event.createdBy?.toString())
+      return {
+        ...eventDetails(event, employeeDetails(employee)),
+        assignedBy: author ? author.publicName || author.username : '',
+      }
+    })
+}
+
 export async function getAvailability(range) {
   const employees = await User.find({ roles: ['Employess'] })
     .select('publicName username')
@@ -121,7 +158,15 @@ export async function getAvailability(range) {
 }
 
 export async function createCalendarEvent(body, createdBy) {
-  const allowed = new Set(['title', 'employeeId', 'startAt', 'endAt', 'notes'])
+  const allowed = new Set([
+    'title',
+    'type',
+    'address',
+    'employeeId',
+    'startAt',
+    'endAt',
+    'notes',
+  ])
   if (
     !body ||
     typeof body !== 'object' ||
@@ -129,7 +174,7 @@ export async function createCalendarEvent(body, createdBy) {
     Object.keys(body).some((key) => !allowed.has(key))
   ) {
     throw badRequest(
-      'Provide title, employeeId, startAt, endAt, and optional notes.',
+      'Provide title, type, address, employeeId, startAt, endAt, and optional notes.',
     )
   }
   if (
@@ -138,6 +183,16 @@ export async function createCalendarEvent(body, createdBy) {
     body.title.trim().length > 140
   ) {
     throw badRequest('The job title must contain between 1 and 140 characters.')
+  }
+  if (!TASK_TYPES.includes(body.type)) {
+    throw badRequest(`Choose a task type: ${TASK_TYPES.join(', ')}.`)
+  }
+  if (
+    typeof body.address !== 'string' ||
+    !body.address.trim() ||
+    body.address.trim().length > 500
+  ) {
+    throw badRequest('The address must contain between 1 and 500 characters.')
   }
   if (
     body.notes !== undefined &&
@@ -163,6 +218,8 @@ export async function createCalendarEvent(body, createdBy) {
     events: [
       {
         title: body.title.trim(),
+        type: body.type,
+        address: body.address.trim(),
         ...range,
         notes: body.notes?.trim() || '',
         createdBy,

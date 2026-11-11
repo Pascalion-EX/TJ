@@ -1,15 +1,21 @@
 import { useEffect, useRef } from 'react'
 import Icon from './PortalIcon.jsx'
 
-export default function PortalModal({ title, busy, onClose, children }) {
+export default function PortalModal({ title, busy, onClose, children, id }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
+    const previousFocus = document.activeElement
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (previousFocus?.isConnected)
+        previousFocus.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
+      id={id}
       ref={ref}
       className="admin-modal calendar-modal"
       aria-labelledby="calendar-modal-title"

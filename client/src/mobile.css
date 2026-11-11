@@ -1,0 +1,550 @@
+body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.employee-mobile-meta,
+.mobile-user-meta,
+.calendar-mobile-date,
+.calendar-mobile-toggle,
+.calendar-mobile-job-count {
+  display: none;
+}
+.table-person-info {
+  min-width: 0;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .admin-shell button,
+  .admin-login button,
+  .portal-navigation a,
+  .admin-portal-shortcuts a {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .admin-shell .icon-button,
+  .admin-shell .text-button,
+  .admin-login .icon-button {
+    min-width: 44px;
+    flex-shrink: 0;
+  }
+  .admin-shell .primary-button,
+  .admin-shell .secondary-button,
+  .admin-shell .danger-button,
+  .admin-login .primary-button {
+    min-height: 48px;
+    font-size: 14px;
+  }
+  .admin-shell input:not([type='checkbox']):not([type='radio']),
+  .admin-login input:not([type='checkbox']):not([type='radio']),
+  .admin-shell select,
+  .admin-login select,
+  .admin-shell .admin-modal textarea {
+    min-height: 48px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .admin-shell .admin-modal textarea {
+    min-height: 120px;
+  }
+  .admin-shell .user-fields > label,
+  .admin-login .user-fields > label,
+  .admin-shell .calendar-time-fields label {
+    font-size: 14px;
+  }
+  .admin-shell .role-option {
+    min-height: 48px;
+    padding: 12px;
+    font-size: 14px;
+  }
+  .admin-shell .role-option input {
+    width: 22px;
+    height: 22px;
+  }
+  .admin-shell .task-address {
+    min-height: 44px;
+    align-items: flex-start;
+    padding-block: 10px;
+    font-size: 14px;
+    color: #526f35;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .admin-shell .task-address svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+  }
+  .admin-shell .statistics-chart-day {
+    min-width: 32px;
+  }
+}
+
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .admin-shell,
+  .admin-login {
+    min-height: 100dvh;
+  }
+  .admin-shell .portal-header {
+    padding: calc(12px + env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right)) 12px
+      max(16px, env(safe-area-inset-left));
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+  .admin-shell .portal-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .portal-navigation:has(> a:only-child) {
+    display: none;
+  }
+  .admin-shell .portal-navigation a,
+  .admin-portal-shortcuts a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 8px;
+    text-align: center;
+    line-height: 1.4;
+    background: #f6f8f2;
+  }
+  .admin-shell .portal-navigation a[aria-current='page'] {
+    background: #e8f1d6;
+    color: #405b29;
+  }
+  .admin-sidebar {
+    display: none;
+  }
+  .admin-main {
+    margin-left: 0;
+  }
+  .admin-shell .admin-topbar {
+    height: auto;
+    min-height: 68px;
+    padding: calc(10px + env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right)) 12px
+      max(16px, env(safe-area-inset-left));
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .admin-portal-shortcuts {
+    display: flex;
+    order: 3;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .admin-portal-shortcuts a {
+    flex: 1 1 120px;
+  }
+  .admin-content,
+  .role-portal-content,
+  .employee-workspace,
+  .scheduler {
+    min-width: 0;
+    width: 100%;
+    padding: 24px max(16px, env(safe-area-inset-right))
+      calc(32px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+  .admin-shell .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+  .admin-shell .page-heading > div {
+    min-width: 0;
+  }
+  .admin-shell .page-heading h1 {
+    font-size: 28px;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell .page-heading .muted {
+    font-size: 14px;
+  }
+  .admin-shell .muted,
+  .admin-login .muted,
+  .employee-task-info dt,
+  .employee-task-timezone,
+  .event-details dt,
+  .calendar-weekdays span,
+  .agenda-event-body span,
+  .availability-person div span,
+  .availability-rule,
+  .availability-empty {
+    color: #5d6e60;
+  }
+  .admin-shell .page-heading > button {
+    width: 100%;
+  }
+  .admin-shell .admin-alert {
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell .users-card-heading {
+    align-items: flex-start;
+    padding: 20px 16px;
+    gap: 12px;
+  }
+  .admin-shell .users-card-heading > div {
+    min-width: 0;
+  }
+  .admin-shell .users-card-heading .muted,
+  .admin-shell .field-hint,
+  .admin-shell .modal-intro {
+    font-size: 13px;
+  }
+
+  .admin-login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .login-story {
+    min-height: auto;
+    padding: calc(18px + env(safe-area-inset-top))
+      max(20px, env(safe-area-inset-right)) 18px
+      max(20px, env(safe-area-inset-left));
+  }
+  .login-story-content,
+  .login-footer {
+    display: none;
+  }
+  .login-panel {
+    padding: 32px max(20px, env(safe-area-inset-right))
+      calc(28px + env(safe-area-inset-bottom))
+      max(20px, env(safe-area-inset-left));
+    align-items: start;
+    min-height: 0;
+  }
+  .login-form-wrap > .muted,
+  .login-note {
+    font-size: 14px;
+  }
+  .login-note {
+    margin-top: 24px;
+  }
+
+  .admin-shell .admin-modal {
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: 0 max(16px, env(safe-area-inset-right))
+      calc(24px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    overscroll-behavior: contain;
+    scroll-padding-block: 90px;
+  }
+  .admin-modal .modal-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -16px 20px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    align-items: flex-start;
+  }
+  .admin-modal .modal-heading h2 {
+    min-width: 0;
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+  .admin-modal .modal-actions {
+    position: sticky;
+    bottom: calc(-24px - env(safe-area-inset-bottom));
+    margin-inline: -16px;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    background: #fff;
+    flex-wrap: wrap;
+  }
+  .admin-modal .modal-actions > button {
+    flex: 1 1 110px;
+    white-space: normal;
+  }
+  .admin-modal .employee-task-info {
+    padding: 4px 0 24px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .employee-task-list-heading {
+    padding: 20px 16px;
+  }
+  .employee-task-table .employee-desktop-column {
+    display: none;
+  }
+  .employee-task-table tbody th {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+  .employee-task-table thead th {
+    padding: 12px 16px;
+    font-size: 12px;
+  }
+  .employee-task-table th button {
+    min-height: 96px;
+    padding: 16px;
+    gap: 16px;
+    font-size: 16px;
+  }
+  .employee-task-summary {
+    min-width: 0;
+  }
+  .employee-mobile-meta {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+    color: #68785b;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .employee-task-info dt,
+  .employee-task-list-heading p,
+  .employee-task-message {
+    font-size: 14px;
+  }
+  .employee-task-info dd {
+    font-size: 16px;
+    color: #34452f;
+  }
+  .employee-task-timezone {
+    font-size: 12px;
+  }
+
+  .admin-user-table .admin-desktop-column {
+    display: none;
+  }
+  .admin-user-table {
+    table-layout: fixed;
+    white-space: normal;
+  }
+  .admin-user-table .actions-column {
+    width: 104px;
+  }
+  .admin-user-table th,
+  .admin-user-table td {
+    padding: 16px 12px;
+    font-size: 14px;
+  }
+  .admin-user-table .table-person {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .admin-user-table .table-person > .avatar {
+    display: none;
+  }
+  .admin-user-table .table-person-info {
+    width: 100%;
+  }
+  .mobile-user-meta {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #6d7b64;
+    overflow-wrap: anywhere;
+  }
+  .admin-user-table .row-actions {
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .admin-shell .search-field {
+    min-height: 48px;
+    padding-block: 0;
+  }
+
+  .calendar-toolbar {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+  .month-navigation {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .month-navigation h2 {
+    font-size: 18px;
+    min-width: 0;
+  }
+  .calendar-toolbar-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .calendar-toolbar-actions .calendar-mobile-toggle {
+    display: inline-flex;
+  }
+  .calendar-card:not(.calendar-expanded) .month-navigation,
+  .calendar-card:not(.calendar-expanded) .month-grid {
+    display: none;
+  }
+  .calendar-mobile-date {
+    display: grid;
+    gap: 8px;
+    padding: 4px 16px 16px;
+    color: #627255;
+    font-size: 14px;
+  }
+  .calendar-mobile-date input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+  }
+  .calendar-day {
+    min-height: 72px;
+    padding: 2px;
+  }
+  .calendar-day .day-events {
+    display: none;
+  }
+  .calendar-day .day-number {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    height: 66px;
+    margin: 0;
+    border-radius: 7px;
+    font-size: 15px;
+  }
+  .calendar-mobile-job-count {
+    display: block;
+    min-height: 15px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .calendar-weekdays span {
+    font-size: 11px;
+  }
+  .agenda-event-body strong,
+  .availability-person strong {
+    font-size: 15px;
+  }
+  .agenda-event-body span,
+  .availability-person div span,
+  .availability-rule,
+  .availability-empty {
+    font-size: 13px;
+  }
+  .availability-person .assign-button {
+    font-size: 14px;
+    padding-inline: 10px;
+  }
+  .busy-jobs strong,
+  .busy-jobs span,
+  .event-details dt,
+  .detail-availability {
+    font-size: 13px;
+  }
+  .event-details dd {
+    font-size: 16px;
+  }
+  .availability-card {
+    padding: 20px 16px;
+  }
+
+  .statistics-filters form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .statistics-filters label {
+    min-width: 0;
+    font-size: 14px;
+  }
+  .statistics-filters form > button {
+    width: 100%;
+  }
+  .statistics-content .statistics-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .statistics-summary .stat-card:first-child {
+    grid-column: 1 / -1;
+  }
+  .statistics-breakdown-list,
+  .statistics-panels .statistics-breakdown-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .statistics-table .users-table,
+  .statistics-table tbody {
+    display: block;
+    width: 100%;
+    white-space: normal;
+  }
+  .statistics-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .statistics-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    padding: 20px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .statistics-table .users-table td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .statistics-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: #76846b;
+    margin-bottom: 6px;
+  }
+  .statistics-table td:first-child,
+  .statistics-table td:last-child,
+  .statistics-table .table-empty {
+    grid-column: 1 / -1;
+  }
+  .statistics-table .text-button {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .statistics-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px 16px;
+  }
+  .statistics-pagination > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell *,
+  .admin-login * {
+    transition: none;
+    scroll-behavior: auto;
+  }
+}

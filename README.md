@@ -154,8 +154,8 @@ and a paginated activity history. Filter by inclusive Cairo calendar dates (up t
 
 Tracking starts with this feature and records successful sign-ins, sign-outs,
 portal access checks, user list views, account changes, calendar views,
-availability checks, event creation, and event cancellation. The Employee portal
-currently has no business actions beyond account access. Session restoration and
+availability checks, event creation, event cancellation, and employee task list
+views. Session restoration and
 statistics refreshes are excluded. Counts measure successful server requests;
 they do not measure time spent on the site or employee work completed.
 
@@ -168,7 +168,9 @@ required for persistence and reporting. Earlier activity cannot be reconstructed
 
 ## Moderator calendar
 
-Open `/mod` to browse the monthly calendar, select a day to see its jobs, and create an event with a title, employee, start/end time, and optional notes. All calendar inputs and labels use `Africa/Cairo`; API timestamps include a timezone and are stored as UTC instants. Overnight and multi-day events appear on each day they occupy.
+Open `/mod` to browse the monthly calendar, select a day to see its jobs, and create an event with a title, task type, address, employee, start/end time, and optional notes. Task type is required and must be one of `Fixing`, `Installation`, `Overlook`, or `Internal`. Every new task requires an address of up to 500 characters. All calendar inputs and labels use `Africa/Cairo`; API timestamps include a timezone and are stored as UTC instants. Overnight and multi-day events appear on each day they occupy.
+
+Task addresses are clickable in the daily agenda, busy jobs, and event details and open Google Maps in a new tab. The creation form also lets moderators check the address in Maps before saving. Address and type are returned by the calendar and availability APIs and retained with each assigned task for future location integration. GPS coordinates and live employee monitoring are not collected by this feature. Older events remain readable and show “Not recorded” for missing type or address in their details.
 
 The availability panel checks the entire selected interval. It lists employees who already have overlapping jobs, including their job titles and times, alongside employees who are free. Click **Assign** to create an event for a free employee. Event details also list other available employees. Cancelling an event removes it and frees that employee's time.
 
@@ -186,6 +188,8 @@ Example event body:
 ```json
 {
   "title": "Equipment installation",
+  "type": "Installation",
+  "address": "10 El Tahrir Street, Cairo",
   "employeeId": "EMPLOYEE_OBJECT_ID",
   "startAt": "2026-10-27T09:00:00+03:00",
   "endAt": "2026-10-27T10:00:00+03:00",
@@ -194,6 +198,20 @@ Example event body:
 ```
 
 Employee schedules use a unique employee index and embed job records. The overlap predicate and insertion form one conditional update to the same document, so concurrent writes re-check availability. This uses MongoDB's [single-document atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/) and works without requiring replica-set transactions. The database connection initializes schedule indexes before accepting requests.
+
+## Employee tasks
+
+Open `/employee` to see a table of moderator-assigned tasks on the right. Select a row or its task button to open the task's detail card on the left. The card shows the title, task type, assigned employee, address, start and end times, notes, assigning person's name, and creation time. On phones, task rows include the type and schedule, and selecting a task opens a full-screen detail dialog. All dates and times use `Africa/Cairo`.
+
+`GET /api/employee/tasks` returns `{ tasks }` from the signed-in employee's own schedule, sorted by start time. The API uses the authenticated account and ignores client-supplied employee IDs. Employees cannot see another employee's tasks or create, change, or cancel assignments. Admins can open the page using the existing portal permissions; the endpoint still returns only assignments for the signed-in account.
+
+Use **Refresh tasks** to retrieve new assignments and cancellations. The list also refreshes when the browser window regains focus. A refreshed selection uses the current task data, and cancelled tasks no longer appear. Addresses display as text in the employee card; GPS and map location integration remain future work.
+
+## Phone layouts
+
+The portals adapt to phone widths from 320px. Phone and touch-device controls have larger tap targets, and form fields use 16px text. Phone dialogs fill the available screen, keep their heading and actions accessible while scrolling, lock background scrolling, and return focus to the opening control when closed. Safe-area padding accounts for device cutouts and the home indicator; users can still zoom the page.
+
+On phones, the moderator calendar prioritizes the selected day's agenda. Use the date picker to jump to a day or **Show month** to open the monthly overview. Selecting a day closes the overview. The overview shows job counts; individual jobs open from the daily agenda. Admin account rows keep their identity, role, date, and actions within the phone's width, and statistics tables display labeled records without sideways scrolling.
 
 ## Commands
 

@@ -1,6 +1,7 @@
 import PortalApp from './pages/PortalApp.jsx'
 import AuthProvider from './components/AuthProvider.jsx'
 import { usePathname } from './lib/navigation.js'
+import './mobile.css'
 
 function Routes() {
   const path = usePathname()

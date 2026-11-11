@@ -369,9 +369,9 @@ export default function StatisticsPage() {
                 </div>
               </div>
               <div className="table-scroll">
-                <table className="users-table">
-                  <thead>
-                    <tr>
+                <table className="users-table" role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
                       {[
                         'Person',
                         'Role',
@@ -382,30 +382,42 @@ export default function StatisticsPage() {
                         'Last active (Cairo)',
                         'Activity',
                       ].map((heading) => (
-                        <th key={heading} scope="col">
+                        <th key={heading} scope="col" role="columnheader">
                           {heading}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {data.people.map((item) => (
-                      <tr key={item._id}>
-                        <td>
+                      <tr key={item._id} role="row">
+                        <td role="cell" data-label="Person">
                           <strong>{item.name}</strong>
                           <div className="username-cell">@{item.username}</div>
                         </td>
-                        <td>
+                        <td role="cell" data-label="Role">
                           <RoleBadge role={item.role} />
                         </td>
-                        <td>{number(item.count)}</td>
-                        <td>{number(item.signIns)}</td>
-                        <td>{number(item.eventsCreated)}</td>
-                        <td>{number(item.eventsCancelled)}</td>
-                        <td className="date-cell">
+                        <td role="cell" data-label="Actions">
+                          {number(item.count)}
+                        </td>
+                        <td role="cell" data-label="Sign-ins">
+                          {number(item.signIns)}
+                        </td>
+                        <td role="cell" data-label="Events created">
+                          {number(item.eventsCreated)}
+                        </td>
+                        <td role="cell" data-label="Events cancelled">
+                          {number(item.eventsCancelled)}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Last active (Cairo)"
+                          className="date-cell"
+                        >
                           {timeLabel(item.lastActive)}
                         </td>
-                        <td>
+                        <td role="cell" data-label="Activity">
                           <button
                             className="text-button"
                             aria-label={`View activity for ${item.name}`}
@@ -425,8 +437,8 @@ export default function StatisticsPage() {
                       </tr>
                     ))}
                     {!data.people.length && (
-                      <tr>
-                        <td colSpan={8} className="table-empty">
+                      <tr role="row">
+                        <td role="cell" colSpan={8} className="table-empty">
                           No people with recorded activity.
                         </td>
                       </tr>
@@ -455,9 +467,9 @@ export default function StatisticsPage() {
                 </div>
               </div>
               <div className="table-scroll">
-                <table className="users-table">
-                  <thead>
-                    <tr>
+                <table className="users-table" role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
                       {[
                         'When (Cairo)',
                         'Person',
@@ -465,36 +477,46 @@ export default function StatisticsPage() {
                         'Action',
                         'Subject',
                       ].map((heading) => (
-                        <th key={heading} scope="col">
+                        <th key={heading} scope="col" role="columnheader">
                           {heading}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {data.recent.map((item) => (
-                      <tr key={item._id}>
-                        <td className="date-cell">
+                      <tr key={item._id} role="row">
+                        <td
+                          role="cell"
+                          data-label="When (Cairo)"
+                          className="date-cell"
+                        >
                           {timeLabel(item.createdAt)}
                         </td>
-                        <td>
+                        <td role="cell" data-label="Person">
                           <strong>{item.actorName}</strong>
                           <div className="username-cell">
                             @{item.actorUsername}
                           </div>
                         </td>
-                        <td>
+                        <td role="cell" data-label="Role">
                           <RoleBadge role={item.actorRole} />
                         </td>
-                        <td>{item.label}</td>
-                        <td className="statistics-subject">
+                        <td role="cell" data-label="Action">
+                          {item.label}
+                        </td>
+                        <td
+                          role="cell"
+                          data-label="Subject"
+                          className="statistics-subject"
+                        >
                           {item.subjectName || item.subjectId || '—'}
                         </td>
                       </tr>
                     ))}
                     {!data.recent.length && (
-                      <tr>
-                        <td colSpan={5} className="table-empty">
+                      <tr role="row">
+                        <td role="cell" colSpan={5} className="table-empty">
                           No recorded actions match these filters.
                         </td>
                       </tr>

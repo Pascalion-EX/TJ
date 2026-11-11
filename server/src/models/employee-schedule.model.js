@@ -1,7 +1,10 @@
 import mongoose from 'mongoose'
+import { TASK_TYPES } from '../../../shared/tasks.js'
 
 const eventSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 140 },
+  type: { type: String, required: true, enum: TASK_TYPES },
+  address: { type: String, required: true, trim: true, maxlength: 500 },
   startAt: { type: Date, required: true },
   endAt: {
     type: Date,

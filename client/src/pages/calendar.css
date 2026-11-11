@@ -249,15 +249,26 @@
   margin: 0 0 8px;
 }
 .agenda-event {
+  display: grid;
+  gap: 9px;
+  padding: 17px 23px;
+  width: 100%;
+  border-bottom: 1px solid #edf0e7;
+  background: #fff;
+}
+.agenda-event-summary {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 17px 23px;
+  padding: 0;
   width: 100%;
   text-align: left;
   border: 0;
-  border-bottom: 1px solid #edf0e7;
-  background: #fff;
+  background: transparent;
+}
+.agenda-event > .task-address {
+  margin-left: 18px;
+  width: fit-content;
 }
 .agenda-event:hover {
   background: #fafcf7;
@@ -288,8 +299,34 @@
   font-size: 11px;
   color: #8e9b82;
 }
-.agenda-event > span:last-child {
+.agenda-event-summary > span:last-child {
   color: #a0ae91;
+}
+.task-address {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 100%;
+  color: #627e3f;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.task-address:hover {
+  color: #3f5c22;
+}
+.task-address:focus-visible {
+  outline: 2px solid #83a937;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.task-address svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 .availability-card {
   padding: 23px 21px;
@@ -446,6 +483,14 @@
   display: grid;
   gap: 4px;
 }
+.busy-jobs > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.busy-jobs .task-address {
+  font-size: 9px;
+}
 .busy-jobs strong {
   font-size: 10px;
   color: #8b806a;
@@ -526,6 +571,9 @@
   font-size: 13px;
   color: #53664b;
   overflow-wrap: anywhere;
+}
+.event-details .task-address {
+  font-size: inherit;
 }
 .event-notes {
   white-space: pre-wrap;

@@ -6,13 +6,24 @@ import Icon from '../components/PortalIcon.jsx'
 
 const roles = ['Admin', 'Employess', 'Moderator']
 const roleLabel = (role) => (role === 'Employess' ? 'Employee' : role)
+const createdDate = (value) =>
+  value
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
+        new Date(value),
+      )
+    : '—'
 
 function Modal({ title, children, onClose, busy }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
+    const previousFocus = document.activeElement
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (previousFocus?.isConnected)
+        previousFocus.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
@@ -472,13 +483,19 @@ export default function AdminPage() {
               </label>
             </div>
             <div className="table-scroll">
-              <table className="users-table">
+              <table className="users-table admin-user-table">
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
-                    <th scope="col">Username</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">Created</th>
+                    <th scope="col" className="admin-desktop-column">
+                      Username
+                    </th>
+                    <th scope="col" className="admin-desktop-column">
+                      Role
+                    </th>
+                    <th scope="col" className="admin-desktop-column">
+                      Created
+                    </th>
                     <th scope="col" className="actions-column">
                       Actions
                     </th>
@@ -501,14 +518,29 @@ export default function AdminPage() {
                                 .slice(0, 1)
                                 .toUpperCase()}
                             </span>
-                            <strong>{user.publicName || user.username}</strong>
+                            <div className="table-person-info">
+                              <strong>
+                                {user.publicName || user.username}
+                              </strong>
+                              <span className="mobile-user-meta">
+                                @{user.username}
+                              </span>
+                              <span className="mobile-user-meta">
+                                {user.roles.map(roleLabel).join(', ')}
+                              </span>
+                              <span className="mobile-user-meta">
+                                Created {createdDate(user.createdAt)}
+                              </span>
+                            </div>
                             {user._id === session.user._id && (
                               <span className="you-label">You</span>
                             )}
                           </div>
                         </td>
-                        <td className="username-cell">@{user.username}</td>
-                        <td>
+                        <td className="username-cell admin-desktop-column">
+                          @{user.username}
+                        </td>
+                        <td className="admin-desktop-column">
                           <div className="role-badges">
                             {user.roles.map((role) => (
                               <span
@@ -520,12 +552,8 @@ export default function AdminPage() {
                             ))}
                           </div>
                         </td>
-                        <td className="date-cell">
-                          {user.createdAt
-                            ? new Intl.DateTimeFormat(undefined, {
-                                dateStyle: 'medium',
-                              }).format(new Date(user.createdAt))
-                            : '—'}
+                        <td className="date-cell admin-desktop-column">
+                          {createdDate(user.createdAt)}
                         </td>
                         <td>
                           <div className="row-actions">

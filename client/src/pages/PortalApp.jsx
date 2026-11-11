@@ -9,6 +9,7 @@ import ModeratorCalendar from './ModeratorCalendar.jsx'
 import AdminPage from './AdminPage.jsx'
 import PortalLogin from './PortalLogin.jsx'
 import StatisticsPage from './StatisticsPage.jsx'
+import EmployeeTasks from './EmployeeTasks.jsx'
 import './admin.css'
 
 function Redirect({ to }) {
@@ -16,19 +17,6 @@ function Redirect({ to }) {
     navigate(to, { replace: true })
   }, [to])
   return null
-}
-
-function EmptyPortal({ portal }) {
-  useEffect(() => {
-    document.title = `TJ | ${portal.label}`
-  }, [portal.label])
-  return (
-    <PortalFrame>
-      <main className="role-portal-content">
-        <h1>{portal.label}</h1>
-      </main>
-    </PortalFrame>
-  )
 }
 
 function ProtectedPortal({ portal, children }) {
@@ -136,7 +124,9 @@ export default function PortalApp({ path }) {
           <ModeratorCalendar />
         </PortalFrame>
       ) : (
-        <EmptyPortal portal={portal} />
+        <PortalFrame>
+          <EmployeeTasks />
+        </PortalFrame>
       )}
     </ProtectedPortal>
   )

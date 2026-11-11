@@ -7,6 +7,7 @@ import {
   eventTimeLabel,
   monthDays,
   slotRange,
+  taskAddressUrl,
 } from '../src/lib/calendar.js'
 
 test('calendar dates and slots consistently use Cairo time', () => {
@@ -54,5 +55,29 @@ test('empty, invalid, zero-length, and reversed time slots are rejected', () => 
     { start: '2026-01-15T11:00', end: '2026-01-15T10:00' },
   ]) {
     assert.throws(() => slotRange(slot))
+  }
+})
+
+test('task addresses open Maps with the complete encoded address', () => {
+  for (const address of [
+    '10 El Tahrir Street, Cairo',
+    '1 شارع التحرير، القاهرة',
+    'Building #5 & 6, Apt 10? Floor=2',
+    'javascript:alert(1)',
+    'https://example.com/?query=other&api=2',
+  ]) {
+    const url = new URL(taskAddressUrl(` ${address} `))
+    assert.equal(url.origin, 'https://www.google.com')
+    assert.equal(url.pathname, '/maps/search/')
+    assert.equal(url.searchParams.get('api'), '1')
+    assert.equal(url.searchParams.get('query'), address)
+    assert.equal(url.hash, '')
+    assert.equal([...url.searchParams].length, 2)
+  }
+})
+
+test('legacy tasks without addresses do not produce map links', () => {
+  for (const address of [undefined, null, '', '   ']) {
+    assert.equal(taskAddressUrl(address), '')
   }
 })

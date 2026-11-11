@@ -3,12 +3,17 @@ import {
   deleteCalendarEvent,
   getAvailability,
   listCalendarEvents,
+  listEmployeeTasks,
   validateRange,
 } from '../services/calendar.service.js'
 
 export async function getEvents(req, res) {
   const range = validateRange(req.query.from, req.query.to)
   res.json({ events: await listCalendarEvents(range) })
+}
+
+export async function getAssignedTasks(req, res) {
+  res.json({ tasks: await listEmployeeTasks(req.user) })
 }
 
 export async function getEmployeeAvailability(req, res) {

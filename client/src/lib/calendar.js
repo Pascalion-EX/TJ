@@ -1,7 +1,17 @@
 import { DateTime } from 'luxon'
 
+export { TASK_TYPES } from '../../../shared/tasks.js'
+
 export const CALENDAR_ZONE = 'Africa/Cairo'
 export const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm"
+
+export function taskAddressUrl(address) {
+  if (typeof address !== 'string' || !address.trim()) return ''
+  return `https://www.google.com/maps/search/?${new URLSearchParams({
+    api: '1',
+    query: address.trim(),
+  })}`
+}
 
 export function calendarTime(value) {
   return (

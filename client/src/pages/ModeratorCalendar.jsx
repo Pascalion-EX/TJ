@@ -10,10 +10,29 @@ import {
   INPUT_FORMAT,
   monthDays,
   slotRange,
+  taskAddressUrl,
+  TASK_TYPES,
 } from '../lib/calendar.js'
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
 import './calendar.css'
+
+function TaskAddress({ address }) {
+  const url = taskAddressUrl(address)
+  if (!url) return null
+  return (
+    <a
+      className="task-address"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open ${address} in Maps (opens in a new tab)`}
+    >
+      <Icon name="mapPin" />
+      {address}
+    </a>
+  )
+}
 
 function useAvailability(slot, revision, onError) {
   let range, validationError
@@ -88,6 +107,8 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   const [slot, setSlot] = useState(initial.slot)
   const [employeeId, setEmployeeId] = useState(initial.employeeId || '')
   const [title, setTitle] = useState('')
+  const [type, setType] = useState('')
+  const [address, setAddress] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -109,7 +130,14 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
       const { event } = await api('/mod/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, notes, employeeId, ...slotRange(slot) }),
+        body: JSON.stringify({
+          title,
+          type,
+          address,
+          notes,
+          employeeId,
+          ...slotRange(slot),
+        }),
       })
       onCreated(event)
     } catch (error) {
@@ -140,6 +168,37 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
               placeholder="e.g. Equipment installation"
             />
           </label>
+          <label>
+            Task type
+            <select
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+              required
+            >
+              <option value="">Choose a task type</option>
+              {TASK_TYPES.map((taskType) => (
+                <option key={taskType} value={taskType}>
+                  {taskType}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Address
+            <input
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              required
+              maxLength={500}
+              autoComplete="street-address"
+              placeholder="Street, building, area, and city"
+            />
+          </label>
+          {address.trim() && (
+            <div className="field-hint">
+              <TaskAddress address={address.trim()} />
+            </div>
+          )}
           <TimeFields
             slot={slot}
             onChange={setSlot}
@@ -285,6 +344,20 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
     <PortalModal title={event.title} busy={busy} onClose={onClose}>
       <dl className="event-details">
         <div>
+          <dt>Task type</dt>
+          <dd>{event.type || 'Not recorded'}</dd>
+        </div>
+        <div>
+          <dt>Address</dt>
+          <dd>
+            {event.address ? (
+              <TaskAddress address={event.address} />
+            ) : (
+              'Not recorded'
+            )}
+          </dd>
+        </div>
+        <div>
           <dt>Assigned employee</dt>
           <dd>
             {event.employee.publicName}
@@ -361,6 +434,7 @@ export default function ModeratorCalendar() {
     calendarTime().startOf('month').toISODate(),
   )
   const [selectedDay, setSelectedDay] = useState(today)
+  const [monthExpanded, setMonthExpanded] = useState(false)
   const [slot, setSlot] = useState(() => daySlot(today))
   const [revision, setRevision] = useState(0)
   const [snapshot, setSnapshot] = useState(null)
@@ -418,6 +492,7 @@ export default function ModeratorCalendar() {
   const availability = useAvailability(slot, revision, onSessionError)
 
   function selectDay(day) {
+    setMonthExpanded(false)
     setSelectedDay(day)
     setMonth(calendarTime(day).startOf('month').toISODate())
     setSlot(daySlot(day))
@@ -486,7 +561,10 @@ export default function ModeratorCalendar() {
       )}
       <div className="scheduler-layout">
         <div className="calendar-column">
-          <section className="calendar-card" aria-label="Job calendar">
+          <section
+            className={`calendar-card ${monthExpanded ? 'calendar-expanded' : ''}`}
+            aria-label="Job calendar"
+          >
             <div className="calendar-toolbar">
               <div className="month-navigation">
                 <button
@@ -517,6 +595,15 @@ export default function ModeratorCalendar() {
                   Today
                 </button>
                 <button
+                  type="button"
+                  className="secondary-button calendar-mobile-toggle"
+                  aria-expanded={monthExpanded}
+                  aria-controls="team-month-grid"
+                  onClick={() => setMonthExpanded((value) => !value)}
+                >
+                  {monthExpanded ? 'Hide month' : 'Show month'}
+                </button>
+                <button
                   className="icon-button"
                   aria-label="Refresh calendar"
                   onClick={() => setRevision((value) => value + 1)}
@@ -525,6 +612,16 @@ export default function ModeratorCalendar() {
                 </button>
               </div>
             </div>
+            <label className="calendar-mobile-date">
+              Go to date
+              <input
+                type="date"
+                value={selectedDay}
+                onChange={(event) => {
+                  if (event.target.value) selectDay(event.target.value)
+                }}
+              />
+            </label>
             {loading && (
               <p className="calendar-load" role="status">
                 Loading calendar…
@@ -545,6 +642,7 @@ export default function ModeratorCalendar() {
               role="grid"
               aria-label={visibleMonth.toFormat('LLLL yyyy')}
               className="month-grid"
+              id="team-month-grid"
             >
               <div className="calendar-weekdays" role="row">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
@@ -571,11 +669,16 @@ export default function ModeratorCalendar() {
                       >
                         <button
                           className={`day-number ${date === today ? 'is-today' : ''}`}
-                          aria-label={day.toFormat('cccc, d LLLL yyyy')}
+                          aria-label={`${day.toFormat('cccc, d LLLL yyyy')}, ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`}
                           aria-pressed={date === selectedDay}
                           onClick={() => selectDay(date)}
                         >
                           {day.day}
+                          <span className="calendar-mobile-job-count">
+                            {jobs.length
+                              ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`
+                              : ''}
+                          </span>
                         </button>
                         <div className="day-events">
                           {jobs.slice(0, 2).map((event) => (
@@ -636,22 +739,25 @@ export default function ModeratorCalendar() {
               </p>
             ) : selectedEvents.length ? (
               selectedEvents.map((event) => (
-                <button
-                  className="agenda-event"
-                  key={event._id}
-                  onClick={() => showEvent(event)}
-                >
-                  <span
-                    className={`agenda-marker ${employeeTone(event.employee._id)}`}
-                  />
-                  <span className="agenda-event-body">
-                    <strong>{event.title}</strong>
-                    <span>
-                      {eventTimeLabel(event)} · {event.employee.publicName}
+                <div className="agenda-event" key={event._id}>
+                  <button
+                    className="agenda-event-summary"
+                    onClick={() => showEvent(event)}
+                  >
+                    <span
+                      className={`agenda-marker ${employeeTone(event.employee._id)}`}
+                    />
+                    <span className="agenda-event-body">
+                      <strong>{event.title}</strong>
+                      <span>
+                        {eventTimeLabel(event)} · {event.employee.publicName}
+                        {event.type && ` · ${event.type}`}
+                      </span>
                     </span>
-                  </span>
-                  <span aria-hidden="true">↗</span>
-                </button>
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                  <TaskAddress address={event.address} />
+                </div>
               ))
             ) : (
               <div className="agenda-empty">
@@ -750,13 +856,16 @@ export default function ModeratorCalendar() {
                     </div>
                     <div className="busy-jobs">
                       {events.map((event) => (
-                        <button
-                          key={event._id}
-                          onClick={() => showEvent(event)}
-                        >
-                          <strong>{event.title}</strong>
-                          <span>{eventTimeLabel(event)}</span>
-                        </button>
+                        <div key={event._id}>
+                          <button onClick={() => showEvent(event)}>
+                            <strong>{event.title}</strong>
+                            <span>
+                              {eventTimeLabel(event)}
+                              {event.type && ` · ${event.type}`}
+                            </span>
+                          </button>
+                          <TaskAddress address={event.address} />
+                        </div>
                       ))}
                     </div>
                   </div>

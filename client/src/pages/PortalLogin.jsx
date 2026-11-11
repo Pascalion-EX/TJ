@@ -40,13 +40,6 @@ export default function PortalLogin() {
           Portal
         </a>
         <div className="login-story-content">
-          <span className="eyebrow">YOUR TEAM, CONNECTED</span>
-          <h1>
-            A place for
-            <br />
-            every person.
-          </h1>
-          <p>Your workspace starts here. Sign in to access your portal.</p>
           <div className="login-decoration" aria-hidden="true">
             <Icon name="users" />
             <span className="decoration-orbit" />
@@ -75,7 +68,6 @@ export default function PortalLogin() {
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
-                  autoFocus
                   placeholder="Enter your username"
                 />
               </label>

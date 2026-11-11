@@ -10,6 +10,7 @@ export const ACTIVITY_ACTIONS = {
   'user.updated': 'Updated a user',
   'user.deleted': 'Deleted a user',
   'calendar.viewed': 'Viewed the calendar',
+  'tasks.viewed': 'Viewed assigned tasks',
   'availability.checked': 'Checked employee availability',
   'event.created': 'Created an event',
   'event.cancelled': 'Cancelled an event',
