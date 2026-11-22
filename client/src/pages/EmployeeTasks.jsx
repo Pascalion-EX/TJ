@@ -1,4 +1,4 @@
-import { t, setPageTitle } from '../lib/language.js'
+import { formatNumber, t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/PortalIcon.jsx'
@@ -120,10 +120,23 @@ export default function EmployeeTasks() {
 
   const { tasks, refreshing, busy, error, refresh } = useEmployeeWork()
   const [selectedId, setSelectedId] = useState('')
+  const [showCompleted, setShowCompleted] = useState(false)
   const headingRef = useRef(null)
   const phone = usePhoneLayout()
   const loading = refreshing && !tasks.length
-  const selectedTask = tasks.find((task) => task._id === selectedId)
+  const today = calendarTime().startOf('day')
+  const upcoming = []
+  const pastDue = []
+  const completed = []
+  for (const task of tasks) {
+    if (task.status === 'completed') completed.push(task)
+    else if (calendarTime(task.endAt) <= today) pastDue.push(task)
+    else upcoming.push(task)
+  }
+  const visibleTasks = showCompleted
+    ? completed.reverse()
+    : [...upcoming, ...pastDue]
+  const selectedTask = visibleTasks.find((task) => task._id === selectedId)
 
   useEffect(() => {
     setPageTitle('TJ | My tasks')
@@ -145,16 +158,16 @@ export default function EmployeeTasks() {
     setSelectedId('')
   }
 
+  function selectFilter(completedView) {
+    if (completedView === showCompleted || busy) return
+    setShowCompleted(completedView)
+    setSelectedId('')
+  }
+
   return (
     <main className="employee-workspace">
       <div className="page-heading employee-page-heading">
-        <div>
-          <p className="eyebrow">{t('EMPLOYEE PORTAL')}</p>
-          <h1>{t('My tasks')}</h1>
-          <p className="muted">
-            {t('Your assignments and the details you need for each job.')}
-          </p>
-        </div>
+        <h1>{t('My tasks')}</h1>
         <button
           type="button"
           className="secondary-button"
@@ -172,16 +185,33 @@ export default function EmployeeTasks() {
           aria-busy={loading}
         >
           <div className="employee-task-list-heading">
-            <div>
-              <h2 id="employee-tasks-title">{t('Assigned tasks')}</h2>
-              <p className="muted">{t('Select a task to view its details.')}</p>
-            </div>
-            {!loading && !error && (
-              <span className="count-badge">
-                {tasks.length} {tasks.length === 1 ? t('task') : t('tasks')}
-              </span>
-            )}
+            <h2 id="employee-tasks-title">{t('Assigned tasks')}</h2>
           </div>
+          {!loading && !error && (
+            <div
+              className="employee-task-filters"
+              role="group"
+              aria-label={t('Filter tasks')}
+            >
+              <button
+                type="button"
+                aria-pressed={!showCompleted}
+                disabled={busy}
+                onClick={() => selectFilter(false)}
+              >
+                {t('To do')}{' '}
+                <span>{formatNumber(upcoming.length + pastDue.length)}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={showCompleted}
+                disabled={busy}
+                onClick={() => selectFilter(true)}
+              >
+                {t('Completed')} <span>{formatNumber(completed.length)}</span>
+              </button>
+            </div>
+          )}
           {loading ? (
             <p className="employee-task-message" role="status">
               {t('Loading your tasks…')}
@@ -199,7 +229,7 @@ export default function EmployeeTasks() {
                 {t('Try again')}
               </button>
             </div>
-          ) : tasks.length ? (
+          ) : visibleTasks.length ? (
             <div
               className="employee-task-table-scroll"
               role="region"
@@ -225,7 +255,7 @@ export default function EmployeeTasks() {
                   </tr>
                 </thead>
                 <tbody>
-                  {tasks.map((task) => (
+                  {visibleTasks.map((task) => (
                     <tr
                       key={task._id}
                       className={
@@ -282,11 +312,19 @@ export default function EmployeeTasks() {
           ) : (
             <div className="employee-task-message">
               <Icon name="calendar" />
-              <h3>{t('No tasks assigned yet')}</h3>
+              <h3>
+                {showCompleted
+                  ? t('No completed jobs yet')
+                  : tasks.length
+                    ? t('You’re caught up')
+                    : t('No tasks assigned yet')}
+              </h3>
               <p>
-                {t(
-                  'Tasks will appear here when your moderator assigns you a job.',
-                )}
+                {showCompleted
+                  ? t('Finished jobs and their reports appear here.')
+                  : t(
+                      'Tasks will appear here when your moderator assigns you a job.',
+                    )}
               </p>
             </div>
           )}

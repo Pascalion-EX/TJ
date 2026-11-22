@@ -12,7 +12,7 @@
 }
 .employee-task-layout {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 24px;
   align-items: start;
 }
@@ -25,11 +25,11 @@
   overflow: hidden;
 }
 .employee-task-list {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
 }
 .employee-task-card {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 1;
   position: sticky;
   top: 24px;
@@ -52,9 +52,35 @@
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
-.employee-task-list-heading p {
-  margin: 8px 0 0;
-  font-size: 12px;
+.employee-task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.employee-task-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #405646;
+}
+.employee-task-filters button:hover {
+  background: #f7f9f6;
+}
+.employee-task-filters button[aria-pressed='true'] {
+  border-color: #b9ccaa;
+  background: #edf4e7;
+  color: #2e5134;
+  font-weight: 650;
+}
+.employee-task-filters button span {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
 }
 .employee-task-card-heading > div {
   min-width: 0;
@@ -137,8 +163,9 @@
 }
 .employee-task-table thead th {
   background: #f8faf5;
-  color: #88967b;
-  font-size: 10px;
+  color: #536653;
+  text-align: start;
+  font-size: 12px;
   font-weight: 600;
   padding: 13px 18px;
 }
@@ -190,9 +217,9 @@
 }
 .employee-task-table td > span {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 6px;
-  color: #8f9d81;
+  color: #536653;
   line-height: 1.6;
 }
 .employee-task-message,
@@ -227,8 +254,8 @@
   margin: 0;
   padding: 15px 20px;
   border-top: 1px solid var(--line);
-  color: #98a28d;
-  font-size: 10px;
+  color: #536653;
+  font-size: 11px;
 }
 .employee-task-timezone svg {
   width: 13px;

@@ -1,4 +1,4 @@
-import { t, setPageTitle } from '../lib/language.js'
+import { formatNumber, t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
 import LanguageButton from '../components/LanguageButton.jsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -43,9 +43,10 @@ export default function CustomerReviewPage({ taskId }) {
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [invalidField, setInvalidField] = useState('')
   const saving = useRef(false)
-  const feedbackComplete =
-    CUSTOMER_RATINGS.every(({ key }) => ratings[key] > 0) && !!priceFairness
+  const pageHeading = useRef(null)
+  const feedbackHeading = useRef(null)
   const key = `${taskId}:${token}:${attempt}`
   useEffect(() => {
     setPageTitle('TJ | Review your service')
@@ -64,10 +65,20 @@ export default function CustomerReviewPage({ taskId }) {
 
   async function submit(event) {
     event.preventDefault()
-    if (saving.current || !feedbackComplete || !confirmed) return
+    if (saving.current) return
+    setError('')
+    const missing =
+      CUSTOMER_RATINGS.find(({ key }) => !ratings[key])?.key ||
+      (!priceFairness && 'priceFairness') ||
+      (!confirmed && 'confirmed')
+    if (missing) {
+      setInvalidField(missing)
+      event.currentTarget.querySelector(`input[name="${missing}"]`)?.focus()
+      return
+    }
+    setInvalidField('')
     saving.current = true
     setBusy(true)
-    setError('')
     try {
       const data = await customerReviewApi(taskId, token, {
         confirm: true,
@@ -85,11 +96,21 @@ export default function CustomerReviewPage({ taskId }) {
   }
 
   const data = result?.key === key ? result.data : null
+  const received = Boolean(data?.confirmation.confirmedAt)
+  const canReturn = samePhone && session
   const failure = !validToken
-    ? 'This review link is incomplete. Please scan the QR code again or ask the employee to use Same phone.'
+    ? 'This review link is incomplete. Scan the QR code again or ask the employee to open the report for you.'
     : result?.key === key
       ? result.error
       : ''
+  useEffect(() => {
+    if (received) pageHeading.current?.focus()
+  }, [received])
+
+  function returnToHandoff() {
+    navigate(`/employee/confirmation/${taskId}`)
+  }
+
   return (
     <div className="admin-shell customer-review-shell">
       <header className="customer-review-brand">
@@ -99,8 +120,8 @@ export default function CustomerReviewPage({ taskId }) {
         <span>{t('Customer review')}</span>
       </header>
       <main className="customer-review-page">
-        <h1>
-          {data?.confirmation.confirmedAt
+        <h1 ref={pageHeading} tabIndex={-1}>
+          {received
             ? t('Thank you for your feedback')
             : t('Review your service report')}
         </h1>
@@ -120,29 +141,60 @@ export default function CustomerReviewPage({ taskId }) {
           <p role="status">{t('Loading your report…')}</p>
         ) : (
           <>
-            <p className="muted">{data.title}</p>
+            <p className="customer-job-title" dir="auto">
+              {data.title}
+            </p>
+            {received ? (
+              <section
+                className="customer-review-card"
+                aria-label={t('Confirmation received')}
+              >
+                <p>{t('Your confirmation and feedback have been saved.')}</p>
+                {canReturn && (
+                  <button
+                    className="primary-button customer-return"
+                    onClick={returnToHandoff}
+                  >
+                    {t('Hand back to employee')}
+                  </button>
+                )}
+                <CustomerConfirmation confirmation={data.confirmation} />
+              </section>
+            ) : (
+              <div className="customer-review-guide">
+                <p>
+                  {t(
+                    'Check the job details, then answer three rating questions and one pricing question to confirm.',
+                  )}
+                </p>
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    feedbackHeading.current?.focus({ preventScroll: true })
+                    feedbackHeading.current?.scrollIntoView({ block: 'start' })
+                  }}
+                >
+                  {t('Go to feedback')}
+                </button>
+              </div>
+            )}
             <div className="customer-review-card customer-report-card">
               <TaskCompletionReport
                 report={data.report}
                 review={{ taskId, token }}
               />
             </div>
-            {data.confirmation.confirmedAt ? (
-              <section
-                className="customer-review-card"
-                aria-label={t('Confirmation received')}
-              >
-                <CustomerConfirmation confirmation={data.confirmation} />
-                <p>{t('Your confirmation and feedback have been saved.')}</p>
-              </section>
-            ) : (
+            {!received && (
               <form
                 className="customer-review-card customer-rating-form"
                 onSubmit={submit}
+                noValidate
                 aria-busy={busy}
               >
+                <h2 ref={feedbackHeading} tabIndex={-1}>
+                  {t('Rate the service')}
+                </h2>
                 <fieldset disabled={busy}>
-                  <legend>{t('Rate the service')}</legend>
                   {CUSTOMER_RATINGS.map(({ key, label }) => (
                     <fieldset className="customer-rating-question" key={key}>
                       <legend>{t(label)}</legend>
@@ -161,25 +213,42 @@ export default function CustomerReviewPage({ taskId }) {
                               value={value}
                               required
                               checked={ratings[key] === value}
-                              onChange={() =>
+                              aria-invalid={invalidField === key || undefined}
+                              aria-describedby={
+                                invalidField === key
+                                  ? `${key}-error`
+                                  : undefined
+                              }
+                              onChange={() => {
                                 setRatings((current) => ({
                                   ...current,
                                   [key]: value,
                                 }))
-                              }
-                              aria-label={t('{count} stars', { count: value })}
+                                if (invalidField === key) setInvalidField('')
+                              }}
+                              aria-label={t('{value0} out of 5 stars', {
+                                value0: formatNumber(value),
+                              })}
                             />
                             <span aria-hidden="true">★</span>
                           </label>
                         ))}
                       </div>
-                      <p className="muted" role="status">
-                        {ratings[key]
-                          ? t('{value0} out of 5 stars', {
-                              value0: ratings[key],
-                            })
-                          : t('Choose 1 to 5 stars.')}
-                      </p>
+                      {invalidField === key ? (
+                        <p
+                          id={`${key}-error`}
+                          className="customer-field-error"
+                          role="alert"
+                        >
+                          {t('Choose a rating from 1 to 5.')}
+                        </p>
+                      ) : ratings[key] ? (
+                        <p className="customer-rating-value" role="status">
+                          {t('{value0} out of 5 stars', {
+                            value0: formatNumber(ratings[key]),
+                          })}
+                        </p>
+                      ) : null}
                     </fieldset>
                   ))}
                   <fieldset className="customer-rating-question">
@@ -194,35 +263,78 @@ export default function CustomerReviewPage({ taskId }) {
                             value={value}
                             required
                             checked={priceFairness === value}
-                            onChange={() => setPriceFairness(value)}
+                            aria-invalid={
+                              invalidField === 'priceFairness' || undefined
+                            }
+                            aria-describedby={
+                              invalidField === 'priceFairness'
+                                ? 'price-fairness-error'
+                                : undefined
+                            }
+                            onChange={() => {
+                              setPriceFairness(value)
+                              if (invalidField === 'priceFairness')
+                                setInvalidField('')
+                            }}
                           />
                           {t(label)}
                         </label>
                       ))}
                     </div>
+                    {invalidField === 'priceFairness' && (
+                      <p
+                        id="price-fairness-error"
+                        className="customer-field-error"
+                        role="alert"
+                      >
+                        {t('Choose whether the prices were fair.')}
+                      </p>
+                    )}
                   </fieldset>
+                  <p
+                    className="customer-confirm-help"
+                    id="customer-confirm-help"
+                  >
+                    {t(
+                      'If a detail is wrong, show it to the technician before you confirm.',
+                    )}
+                  </p>
                   <label className="customer-confirm-checkbox">
                     <input
                       dir="auto"
                       type="checkbox"
+                      name="confirmed"
                       required
                       checked={confirmed}
-                      onChange={(event) => setConfirmed(event.target.checked)}
+                      aria-invalid={invalidField === 'confirmed' || undefined}
+                      aria-describedby={
+                        invalidField === 'confirmed'
+                          ? 'customer-confirm-help customer-confirm-error'
+                          : 'customer-confirm-help'
+                      }
+                      onChange={(event) => {
+                        setConfirmed(event.target.checked)
+                        if (invalidField === 'confirmed') setInvalidField('')
+                      }}
                     />
-                    {t(
-                      'I have reviewed the filled report above and confirm its details.',
-                    )}
+                    {t('I confirm the details in this report.')}
                   </label>
+                  {invalidField === 'confirmed' && (
+                    <p
+                      id="customer-confirm-error"
+                      className="customer-field-error"
+                      role="alert"
+                    >
+                      {t('Check the box to confirm the report details.')}
+                    </p>
+                  )}
                 </fieldset>
                 {error && (
                   <p className="admin-alert error" role="alert">
                     {t(error)}
                   </p>
                 )}
-                <button
-                  className="primary-button"
-                  disabled={busy || !feedbackComplete || !confirmed}
-                >
+                <button className="primary-button" disabled={busy}>
                   {busy
                     ? t('Submitting…')
                     : t('Confirm report and submit feedback')}
@@ -231,15 +343,13 @@ export default function CustomerReviewPage({ taskId }) {
             )}
           </>
         )}
-        {samePhone && session && (
+        {canReturn && !received && (
           <button
             className="secondary-button customer-return"
             disabled={busy}
-            onClick={() => navigate(`/employee/confirmation/${taskId}`)}
+            onClick={returnToHandoff}
           >
-            {data?.confirmation.confirmedAt
-              ? t('Hand back to employee')
-              : t('Back to QR code')}
+            {t('Back to QR code')}
           </button>
         )}
       </main>

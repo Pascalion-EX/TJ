@@ -206,6 +206,12 @@ export default {
   'Your assignments and the details you need for each job.':
     'مهامك المكلّف بها والتفاصيل اللازمة لكل مهمة.',
   'Assigned tasks': 'المهام المكلّف بها',
+  'Filter tasks': 'تصفية المهام',
+  'To do': 'قيد الانتظار',
+  'No completed jobs yet': 'لا توجد مهام مكتملة بعد',
+  'You’re caught up': 'أنهيت جميع المهام المكلّف بها',
+  'Finished jobs and their reports appear here.':
+    'تظهر هنا المهام المكتملة وتقاريرها.',
   'Assigned tasks table': 'جدول المهام المكلّف بها',
   'Select a task to view its details.': 'اختر مهمة لعرض تفاصيلها.',
   'Select a task': 'اختر مهمة',
@@ -289,6 +295,8 @@ export default {
   'Next month': 'الشهر التالي',
   Today: 'اليوم',
   'Go to date': 'الانتقال إلى تاريخ',
+  'Skip to daily agenda': 'انتقل إلى جدول اليوم',
+  'Check team availability': 'تحقّق من توفّر الفريق',
   'Refresh calendar': 'تحديث التقويم',
   'Show month': 'عرض الشهر',
   'Hide month': 'إخفاء الشهر',
@@ -394,6 +402,14 @@ export default {
   '{value0} REPORT SUBMITTED': 'تم إرسال تقرير {value0}',
   'Customer confirmation': 'تأكيد العميل',
   'Customer confirmed': 'تم تأكيد العميل',
+  'Share the service report': 'مشاركة تقرير الخدمة',
+  'Report submitted. Waiting for customer confirmation.':
+    'تم إرسال التقرير. بانتظار تأكيد العميل.',
+  'Ask the customer to scan the code, or open the report here and hand them this phone.':
+    'اطلب من العميل مسح الرمز، أو افتح التقرير هنا وأعطِه هذا الهاتف.',
+  'Open on this phone': 'فتح التقرير على هذا الهاتف',
+  'The link could not be copied. You can open the report on this phone.':
+    'تعذّر نسخ الرابط. يمكنك فتح التقرير على هذا الهاتف.',
   'Preparing the customer QR code…': 'جارٍ تجهيز رمز QR للعميل…',
   'Customer QR code': 'رمز QR للعميل',
   'Ask the customer to scan this code to review the filled report, confirm its details, rate the service, and say whether the prices were fair.':
@@ -410,6 +426,11 @@ export default {
   'Customer review': 'مراجعة العميل',
   'Thank you for your feedback': 'شكرًا لملاحظاتك',
   'Review your service report': 'راجع تقرير الخدمة',
+  'This review link is incomplete. Scan the QR code again or ask the employee to open the report for you.':
+    'رابط المراجعة غير مكتمل. امسح رمز QR مجددًا أو اطلب من الموظف فتح التقرير لك.',
+  'Check the job details, then answer three rating questions and one pricing question to confirm.':
+    'راجع تفاصيل المهمة، ثم أجب عن ثلاثة أسئلة للتقييم وسؤال عن الأسعار لتأكيد التقرير.',
+  'Go to feedback': 'انتقل إلى التقييم',
   'Loading your report…': 'جارٍ تحميل تقريرك…',
   'Confirmation received': 'تم استلام التأكيد',
   'Your confirmation and feedback have been saved.': 'تم حفظ تأكيدك وتقييمك.',
@@ -420,14 +441,22 @@ export default {
   '{value0} out of 5 stars': '{value0} من ٥ نجوم',
   '{count} stars': '{count} نجوم',
   'Choose 1 to 5 stars.': 'اختر من نجمة إلى خمس نجوم.',
+  'Choose a rating from 1 to 5.': 'اختر تقييمًا من نجمة إلى خمس نجوم.',
   '{label}: {value1} out of 5 stars': '{label}: {value1} من ٥ نجوم',
   '{label}: Not recorded': '{label}: غير مسجّل',
   'Were the prices fair?': 'هل كانت الأسعار عادلة؟',
+  'Choose whether the prices were fair.': 'حدّد ما إذا كانت الأسعار عادلة.',
   Fair: 'عادلة',
   'Not fair': 'غير عادلة',
   'Price fairness': 'عدالة الأسعار',
   'I have reviewed the filled report above and confirm its details.':
     'راجعت التقرير المكتمل أعلاه وأؤكد صحة تفاصيله.',
+  'If a detail is wrong, show it to the technician before you confirm.':
+    'إذا وجدت خطأً في التفاصيل، فأطلِع الفني عليه قبل التأكيد.',
+  'I confirm the details in this report.':
+    'أؤكد صحة التفاصيل الواردة في هذا التقرير.',
+  'Check the box to confirm the report details.':
+    'ضع علامة في المربع لتأكيد تفاصيل التقرير.',
   'Confirm report and submit feedback': 'تأكيد التقرير وإرسال التقييم',
   'Hand back to employee': 'إعادة الهاتف إلى الموظف',
   'Back to QR code': 'العودة إلى رمز QR',

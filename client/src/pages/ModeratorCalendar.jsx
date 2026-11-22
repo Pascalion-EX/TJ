@@ -38,7 +38,7 @@ function TaskAddress({ address }) {
       })}
     >
       <Icon name="mapPin" />
-      {address}
+      <bdi>{address}</bdi>
     </a>
   )
 }
@@ -615,16 +615,7 @@ export default function ModeratorCalendar() {
   return (
     <main className="scheduler">
       <div className="page-heading">
-        <div>
-          <p className="eyebrow">{t('MODERATOR WORKSPACE')}</p>
-          <h1>
-            {t('Team calendar')}
-            <span>.</span>
-          </h1>
-          <p className="muted">
-            {t('Plan the work. Find the right person for the moment.')}
-          </p>
-        </div>
+        <h1>{t('Team calendar')}</h1>
         {canCreate && (
           <button
             className="primary-button"
@@ -689,9 +680,20 @@ export default function ModeratorCalendar() {
                   <Icon name="chevronRight" />
                 </button>
               </div>
+              <label className="calendar-mobile-date">
+                <span className="sr-only">{t('Go to date')}</span>
+                <input
+                  dir="ltr"
+                  type="date"
+                  value={selectedDay}
+                  onChange={(event) => {
+                    if (event.target.value) selectDay(event.target.value)
+                  }}
+                />
+              </label>
               <div className="calendar-toolbar-actions">
                 <button
-                  className="secondary-button"
+                  className="secondary-button calendar-today"
                   onClick={() => selectDay(today)}
                 >
                   {t('Today')}
@@ -706,7 +708,7 @@ export default function ModeratorCalendar() {
                   {monthExpanded ? t('Hide month') : t('Show month')}
                 </button>
                 <button
-                  className="icon-button"
+                  className="icon-button calendar-refresh"
                   aria-label={t('Refresh calendar')}
                   onClick={() => setRevision((value) => value + 1)}
                 >
@@ -714,17 +716,6 @@ export default function ModeratorCalendar() {
                 </button>
               </div>
             </div>
-            <label className="calendar-mobile-date">
-              {t('Go to date')}
-              <input
-                dir="ltr"
-                type="date"
-                value={selectedDay}
-                onChange={(event) => {
-                  if (event.target.value) selectDay(event.target.value)
-                }}
-              />
-            </label>
             {loading && (
               <p className="calendar-load" role="status">
                 {t('Loading calendar…')}
@@ -741,6 +732,12 @@ export default function ModeratorCalendar() {
                 </button>
               </div>
             )}
+            <a
+              className="calendar-agenda-skip sr-only focus:not-sr-only"
+              href="#daily-agenda"
+            >
+              {t('Skip to daily agenda')}
+            </a>
             <div
               role="grid"
               aria-label={visibleMonth.toFormat('LLLL yyyy')}
@@ -830,13 +827,23 @@ export default function ModeratorCalendar() {
               ))}
             </div>
           </section>
-          <section className="calendar-agenda" aria-labelledby="agenda-title">
+          <section
+            className="calendar-agenda"
+            id="daily-agenda"
+            tabIndex={-1}
+            aria-labelledby="agenda-title"
+          >
             <div className="agenda-heading">
               <div>
-                <p className="eyebrow">{t('DAY AT A GLANCE')}</p>
                 <h2 id="agenda-title">
                   {calendarTime(selectedDay).toFormat('cccc, d LLLL')}
                 </h2>
+                <a
+                  className="calendar-availability-link"
+                  href="#team-availability"
+                >
+                  {t('Check team availability')}
+                </a>
               </div>
               <span className="count-badge">
                 {selectedEvents.length}{' '}
@@ -864,7 +871,7 @@ export default function ModeratorCalendar() {
                       <TaskStatus status={event.status} />
                       <span>
                         {eventTimeLabel(event)} · {event.employee.publicName}
-                        {event.type && ` · ${event.type}`}
+                        {event.type && ` · ${t(event.type)}`}
                       </span>
                     </span>
                     <span aria-hidden="true">↗</span>
@@ -890,6 +897,8 @@ export default function ModeratorCalendar() {
         </div>
         <aside
           className="availability-card"
+          id="team-availability"
+          tabIndex={-1}
           aria-labelledby="availability-title"
         >
           <div className="availability-heading">
@@ -985,7 +994,7 @@ export default function ModeratorCalendar() {
                             <TaskStatus status={event.status} />
                             <span>
                               {eventTimeLabel(event)}
-                              {event.type && ` · ${event.type}`}
+                              {event.type && ` · ${t(event.type)}`}
                             </span>
                           </button>
                           <TaskAddress address={event.address} />

@@ -59,6 +59,19 @@
   gap: 10px;
   padding: 17px 18px;
 }
+.calendar-availability-link {
+  display: none;
+}
+.admin-shell .calendar-agenda-skip:focus-visible {
+  display: inline-block;
+  color: #31583d;
+  margin: 0 18px 12px;
+  text-decoration: underline;
+}
+.calendar-agenda,
+.availability-card {
+  scroll-margin-block-start: 16px;
+}
 .month-navigation,
 .calendar-toolbar-actions {
   display: flex;
@@ -221,10 +234,8 @@
   padding: 23px;
   border-bottom: 1px solid #edf0e7;
 }
-.agenda-heading .eyebrow {
-  margin: 0 0 8px;
-  color: #98a27f;
-  font-size: 9px;
+.calendar-agenda .count-badge {
+  color: #536653;
 }
 .agenda-heading h2 {
   margin: 0;

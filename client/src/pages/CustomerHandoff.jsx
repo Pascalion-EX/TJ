@@ -49,21 +49,18 @@ export default function CustomerHandoff({ taskId }) {
       await navigator.clipboard.writeText(url)
       setNotice('Customer link copied.')
     } catch {
-      setNotice('Copy is unavailable. Use Same phone to open the report here.')
+      setNotice(
+        'The link could not be copied. You can open the report on this phone.',
+      )
     }
   }
 
   return (
     <main className="customer-handoff">
-      <p className="eyebrow">
-        {task?.type
-          ? t('{value0} REPORT SUBMITTED', { value0: t(task.type) })
-          : t('REPORT SUBMITTED')}
-      </p>
       <h1>
         {confirmation?.confirmedAt
           ? t('Customer confirmed')
-          : t('Customer confirmation')}
+          : t('Share the service report')}
       </h1>
       {result?.key !== key ? (
         <p role="status">{t('Preparing the customer QR code…')}</p>
@@ -79,18 +76,40 @@ export default function CustomerHandoff({ taskId }) {
         </div>
       ) : (
         <section
-          className="customer-review-card customer-qr-card"
-          aria-label={t('Customer QR code')}
+          className="customer-review-card"
+          aria-labelledby="customer-handoff-job"
         >
-          <h2>{data.title}</h2>
-          <CustomerConfirmation confirmation={confirmation} />
-          {!confirmation?.confirmedAt && (
-            <>
-              <p>
-                {t(
-                  'Ask the customer to scan this code to review the filled report, confirm its details, rate the service, and say whether the prices were fair.',
-                )}
-              </p>
+          <h2 id="customer-handoff-job" dir="auto">
+            {data.title}
+          </h2>
+          {confirmation?.confirmedAt ? (
+            <CustomerConfirmation confirmation={confirmation} />
+          ) : (
+            <div className="customer-share">
+              <div>
+                <p className="customer-share-status">
+                  {t('Report submitted. Waiting for customer confirmation.')}
+                </p>
+                <p>
+                  {t(
+                    'Ask the customer to scan the code, or open the report here and hand them this phone.',
+                  )}
+                </p>
+                <div className="customer-review-actions">
+                  <button
+                    className="primary-button"
+                    onClick={() =>
+                      navigate(data.path.replace('#', '?samePhone=1#'))
+                    }
+                  >
+                    {t('Open on this phone')}
+                  </button>
+                  <button className="secondary-button" onClick={copyLink}>
+                    {t('Copy customer link')}
+                  </button>
+                </div>
+                {notice && <p role="status">{t(notice)}</p>}
+              </div>
               <div className="customer-qr">
                 <QRCodeSVG
                   value={url}
@@ -100,26 +119,7 @@ export default function CustomerHandoff({ taskId }) {
                   title={t('Scan to review and confirm this job')}
                 />
               </div>
-              <p className="muted">
-                {t(
-                  'If scanning does not work, hand this phone to the customer.',
-                )}
-              </p>
-              <div className="customer-review-actions">
-                <button
-                  className="primary-button"
-                  onClick={() =>
-                    navigate(data.path.replace('#', '?samePhone=1#'))
-                  }
-                >
-                  {t('Same phone')}
-                </button>
-                <button className="secondary-button" onClick={copyLink}>
-                  {t('Copy customer link')}
-                </button>
-              </div>
-              {notice && <p role="status">{t(notice)}</p>}
-            </>
+            </div>
           )}
         </section>
       )}

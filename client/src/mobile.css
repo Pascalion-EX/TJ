@@ -372,12 +372,23 @@ body:has(dialog[open]) {
     padding-block: 0;
   }
 
+  .scheduler .page-heading {
+    margin-bottom: 16px;
+  }
+  .scheduler .schedule-overview {
+    display: none;
+  }
+  .calendar-column {
+    gap: 12px;
+  }
   .calendar-toolbar {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: 12px;
     gap: 8px;
   }
   .month-navigation {
+    grid-column: 1 / -1;
     justify-content: space-between;
     width: 100%;
   }
@@ -387,21 +398,24 @@ body:has(dialog[open]) {
   }
   .calendar-toolbar-actions {
     justify-content: space-between;
-    width: 100%;
+  }
+  .calendar-expanded .calendar-toolbar-actions,
+  .calendar-expanded .calendar-mobile-date {
+    grid-column: 1 / -1;
   }
   .calendar-toolbar-actions .calendar-mobile-toggle {
     display: inline-flex;
   }
   .calendar-card:not(.calendar-expanded) .month-navigation,
-  .calendar-card:not(.calendar-expanded) .month-grid {
+  .calendar-card:not(.calendar-expanded) .month-grid,
+  .calendar-card:not(.calendar-expanded) .calendar-today,
+  .calendar-card:not(.calendar-expanded) .calendar-refresh,
+  .calendar-card:not(.calendar-expanded) .calendar-agenda-skip {
     display: none;
   }
   .calendar-mobile-date {
-    display: grid;
-    gap: 8px;
-    padding: 4px 16px 16px;
-    color: #627255;
-    font-size: 14px;
+    display: block;
+    min-width: 0;
   }
   .calendar-mobile-date input {
     width: 100%;
@@ -409,6 +423,14 @@ body:has(dialog[open]) {
     border: 1px solid var(--line);
     border-radius: 6px;
     background: #fff;
+  }
+  .admin-shell .calendar-availability-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: #31583d;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .calendar-day {
     min-height: 72px;
