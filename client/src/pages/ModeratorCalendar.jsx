@@ -5,6 +5,10 @@ import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { hasRole } from '../../../shared/roles.js'
 import {
+  INTERNAL_TASK_SUBTYPES,
+  MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+} from '../../../shared/tasks.js'
+import {
   calendarTime,
   daySlot,
   employeeTone,
@@ -14,6 +18,7 @@ import {
   monthDays,
   slotRange,
   taskAddressUrl,
+  taskTypeLabel,
   TASK_TYPES,
 } from '../lib/calendar.js'
 import Icon from '../components/PortalIcon.jsx'
@@ -123,6 +128,8 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   const [employeeId, setEmployeeId] = useState(initial.employeeId || '')
   const [title, setTitle] = useState('')
   const [type, setType] = useState('')
+  const [internalSubtype, setInternalSubtype] = useState('')
+  const [customJobDescription, setCustomJobDescription] = useState('')
   const [address, setAddress] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -142,17 +149,23 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
     setBusy(true)
     setError('')
     try {
+      const body = {
+        title,
+        type,
+        address,
+        notes,
+        employeeId,
+        ...slotRange(slot),
+      }
+      if (type === 'Internal') {
+        body.internalSubtype = internalSubtype
+        if (internalSubtype === 'custom' && customJobDescription.trim())
+          body.customJobDescription = customJobDescription.trim()
+      }
       const { event } = await api('/mod/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          type,
-          address,
-          notes,
-          employeeId,
-          ...slotRange(slot),
-        }),
+        body: JSON.stringify(body),
       })
       onCreated(event)
     } catch (error) {
@@ -200,6 +213,45 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
               ))}
             </select>
           </label>
+          {type === 'Internal' && (
+            <>
+              <label>
+                {t('Internal job subtype')}
+                <select
+                  name="internalSubtype"
+                  value={internalSubtype}
+                  onChange={(event) => setInternalSubtype(event.target.value)}
+                  required
+                >
+                  <option value="">
+                    {t('Choose an Internal job subtype')}
+                  </option>
+                  {Object.entries(INTERNAL_TASK_SUBTYPES).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {t(label)}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              {internalSubtype === 'custom' && (
+                <label>
+                  {t('Custom job description (optional)')}
+                  <textarea
+                    name="customJobDescription"
+                    dir="auto"
+                    value={customJobDescription}
+                    onChange={(event) =>
+                      setCustomJobDescription(event.target.value)
+                    }
+                    maxLength={MAX_CUSTOM_JOB_DESCRIPTION_LENGTH}
+                    rows={3}
+                  />
+                </label>
+              )}
+            </>
+          )}
           <label>
             {t('Address')}
             <input
@@ -407,8 +459,16 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
         )}
         <div>
           <dt>{t('Task type')}</dt>
-          <dd>{t(event.type) || t('Not recorded')}</dd>
+          <dd>{taskTypeLabel(event)}</dd>
         </div>
+        {event.customJobDescription && (
+          <div>
+            <dt>{t('Custom job description')}</dt>
+            <dd className="event-notes" dir="auto">
+              {event.customJobDescription}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t('Address')}</dt>
           <dd>
@@ -871,7 +931,7 @@ export default function ModeratorCalendar() {
                       <TaskStatus status={event.status} />
                       <span>
                         {eventTimeLabel(event)} · {event.employee.publicName}
-                        {event.type && ` · ${t(event.type)}`}
+                        {event.type && ` · ${taskTypeLabel(event)}`}
                       </span>
                     </span>
                     <span aria-hidden="true">↗</span>
@@ -994,7 +1054,7 @@ export default function ModeratorCalendar() {
                             <TaskStatus status={event.status} />
                             <span>
                               {eventTimeLabel(event)}
-                              {event.type && ` · ${t(event.type)}`}
+                              {event.type && ` · ${taskTypeLabel(event)}`}
                             </span>
                           </button>
                           <TaskAddress address={event.address} />

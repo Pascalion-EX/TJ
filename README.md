@@ -191,6 +191,17 @@ required for persistence and reporting. Earlier activity cannot be reconstructed
 
 Open `/mod` to browse the monthly calendar, select a day to see its jobs, and create an event with a title, task type, address, employee, start/end time, and optional notes. Task type is required and must be one of `Fixing`, `Installation`, `Overlook`, or `Internal`. Every new task requires an address of up to 500 characters. All calendar inputs and labels use `Africa/Cairo`; API timestamps include a timezone and are stored as UTC instants. Overnight and multi-day events appear on each day they occupy.
 
+New **Internal** jobs require an `internalSubtype` in the create request.
+
+| Label | API value |
+| --- | --- |
+| Many devices with small horsepower | `small_horsepower_devices` |
+| High horsepower with corrugated sheet iron | `high_horsepower_corrugated_iron` |
+| Air jobs | `air_jobs` |
+| Custom job | `custom` |
+
+A Custom job can include `customJobDescription`, up to 2,000 characters. Calendar, availability, and employee task responses include saved subtype details. Older Internal jobs remain readable and can be finished without a subtype. Subtype-specific completion forms are reserved for future development.
+
 Moving to the previous or next month selects its first day and resets the availability time slot to that date. The main scheduling button shows the date it will open in the creation form.
 
 Task addresses are clickable in the daily agenda, busy jobs, and event details and open Google Maps in a new tab. The creation form also lets moderators check the address in Maps before saving. Address and type are returned by the calendar and availability APIs. The separate job tracking feature below records employee GPS fixes with consent; textual task addresses are not automatically geocoded. Older events remain readable and show “Not recorded” for missing type or address in their details.

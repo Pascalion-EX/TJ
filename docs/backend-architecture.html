@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TJ Backend Architecture</title>
+  <style>
+    :root {
+      --paper: #f7f9f6;
+      --ink: #172524;
+      --muted: #536653;
+      --rule: #cbd8cc;
+      --link: #31583d;
+      --accent: #d0f078;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "DejaVu Sans Mono", monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 36px 24px 56px;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.55 var(--sans);
+    }
+    main { width: 100%; max-width: 1280px; min-width: 0; margin: 0 auto; }
+    header { padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
+    .brand {
+      display: inline-grid;
+      place-items: center;
+      width: 44px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--accent);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    h1 { margin: 12px 0 6px; font-size: clamp(28px, 5vw, 44px); line-height: 1.12; }
+    h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.25; }
+    h3 { margin: 0 0 6px; font-size: 16px; }
+    p { margin: 0; }
+    .summary, .section-intro { max-width: 74ch; color: var(--muted); }
+    section { margin-top: 28px; }
+    figure { margin: 16px 0 0; }
+    .diagram-container {
+      width: 100%;
+      min-width: 0;
+      overflow-x: auto;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+    }
+    .diagram-container:focus-visible, a:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 3px;
+    }
+    svg { width: 100%; min-width: 1280px; height: auto; display: block; }
+    svg text { fill: var(--ink); font-family: var(--sans); }
+    svg .node-name { font-size: 12px; font-weight: 700; }
+    svg .group-name { font-size: 14px; font-weight: 700; }
+    svg .detail { font-size: 11px; fill: var(--muted); }
+    svg .technical { font: 11px var(--mono); fill: var(--muted); }
+    svg .zone-name { font: 600 10px var(--mono); fill: var(--link); }
+    svg .edge-name { font: 10px var(--mono); fill: var(--link); text-anchor: middle; }
+    svg .legend { font-size: 11px; fill: var(--muted); }
+    .scroll-hint { display: none; }
+    figcaption { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    .notes { display: grid; grid-template-columns: 1.15fr 1fr 0.85fr; gap: 24px; margin-top: 18px; }
+    .notes article { border-top: 1px solid var(--rule); padding-top: 12px; min-width: 0; }
+    .notes p { font-size: 14px; color: var(--muted); }
+    .notes p + p { margin-top: 8px; }
+    a { color: var(--link); text-underline-offset: 3px; }
+    code { font: 0.9em var(--mono); overflow-wrap: anywhere; }
+    footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 13px; color: var(--muted); }
+    @media (max-width: 1329px) {
+      .scroll-hint { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+    }
+    @media (max-width: 720px) {
+      body { padding: 24px 16px 36px; }
+      .notes { grid-template-columns: minmax(0,1fr); gap: 16px; }
+    }
+    @media print {
+      body { padding: 0; }
+      figure { break-inside: avoid; }
+      .diagram-container { overflow-x: visible; }
+      .scroll-hint { display: none; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand">TJ</span>
+      <h1>Backend architecture</h1>
+      <p class="summary">Caddy serves the portal and forwards API and WebSocket traffic to two replicas. MongoDB stores application data, Redis relays live tracking notifications, and the API serves the generated Cairo basemap from disk.</p>
+    </header>
+
+    <section aria-labelledby="deployment-heading">
+      <h2 id="deployment-heading">Production deployment</h2>
+      <p class="section-intro">The deployment in <a href="../compose.production.yaml">Compose</a> puts the public entry point and all backend dependencies on one VPS.</p>
+      <figure>
+        <p class="scroll-hint">Scroll sideways to see the full diagram.</p>
+        <div class="diagram-container" tabindex="0" role="region" aria-label="Production deployment diagram, horizontally scrollable">
+          <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="backend-architecture-deployment-title backend-architecture-deployment-desc">
+            <title id="backend-architecture-deployment-title">TJ production deployment</title>
+            <desc id="backend-architecture-deployment-desc">Caddy serves the React portal and proxies browser traffic to two API replicas that share MongoDB, Redis and a read-only map directory.</desc>
+            <defs>
+              <marker id="deploy-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#536653"/>
+              </marker>
+              <marker id="deploy-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#56752e"/>
+              </marker>
+              <marker id="deploy-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#31583d"/>
+              </marker>
+            </defs>
+            <rect width="1280" height="720" fill="#f7f9f6"/>
+            <rect x="276" y="64" width="964" height="536" rx="8" fill="#eff4ed" stroke="#a9b9a8" stroke-dasharray="6 5"/>
+            <rect x="296" y="54" width="192" height="20" fill="#f7f9f6"/>
+            <text x="304" y="68" class="zone-name">Production VPS / Docker Compose</text>
+
+            <line x1="232" y1="320" x2="312" y2="320" stroke="#31583d" stroke-width="1.5" marker-end="url(#deploy-link)"/>
+            <line x1="508" y1="320" x2="612" y2="320" stroke="#56752e" stroke-width="1.8" marker-end="url(#deploy-accent)"/>
+            <path d="M 876 256 H 932 Q 940 256 940 248 V 208 Q 940 200 948 200 H 1012" fill="none" stroke="#536653" stroke-width="1.5" marker-end="url(#deploy-arrow)"/>
+            <line x1="876" y1="336" x2="1012" y2="336" stroke="#536653" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#deploy-arrow)"/>
+            <path d="M 876 384 H 932 Q 940 384 940 392 V 464 Q 940 472 948 472 H 1012" fill="none" stroke="#536653" stroke-width="1.5" marker-end="url(#deploy-arrow)"/>
+
+            <rect x="236" y="294" width="72" height="18" fill="#f7f9f6"/>
+            <text x="272" y="307" class="edge-name">HTTPS / WSS</text>
+            <rect x="516" y="294" width="88" height="18" fill="#f7f9f6"/>
+            <text x="560" y="307" class="edge-name">HTTP / WS</text>
+            <rect x="948" y="174" width="56" height="18" fill="#f7f9f6"/>
+            <text x="976" y="187" class="edge-name">DB I/O</text>
+            <rect x="908" y="310" width="72" height="18" fill="#f7f9f6"/>
+            <text x="944" y="323" class="edge-name">Pub/Sub</text>
+            <rect x="948" y="446" width="56" height="18" fill="#f7f9f6"/>
+            <text x="976" y="459" class="edge-name">Mount</text>
+
+            <rect x="40" y="256" width="192" height="128" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="60" y="288" class="node-name">Browsers</text>
+            <text x="60" y="312" class="detail">Staff portal and QR review</text>
+            <text x="60" y="332" class="detail">Employee phones send GPS fixes</text>
+            <text x="60" y="352" class="detail">Supervisors get live updates</text>
+
+            <rect x="312" y="256" width="196" height="128" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="332" y="288" class="node-name">Caddy</text>
+            <text x="332" y="312" class="technical">:80 / :443</text>
+            <text x="332" y="332" class="detail">TLS and React SPA</text>
+            <text x="332" y="352" class="technical">/api/* · /socket.io/*</text>
+
+            <rect x="612" y="224" width="264" height="192" rx="8" fill="#e8f3ce" stroke="#78964b" stroke-width="1.3"/>
+            <text x="636" y="260" class="group-name">API replicas</text>
+            <text x="636" y="286" class="technical">api1:5000 · api2:5000</text>
+            <text x="636" y="314" class="detail">Node.js 24 HTTP server</text>
+            <text x="636" y="336" class="detail">Express REST API and Socket.IO</text>
+            <text x="636" y="360" class="detail">Either replica serves a request</text>
+            <text x="636" y="382" class="detail">Both use the same stores and map files</text>
+
+            <rect x="1012" y="144" width="184" height="112" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="1032" y="176" class="node-name">MongoDB 8</text>
+            <text x="1032" y="200" class="technical">:27017 / tj</text>
+            <text x="1032" y="224" class="detail">Persistent Docker volume</text>
+
+            <rect x="1012" y="280" width="184" height="112" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="1032" y="312" class="node-name">Redis 7</text>
+            <text x="1032" y="336" class="technical">:6379</text>
+            <text x="1032" y="360" class="detail">Socket.IO adapter</text>
+            <text x="1032" y="380" class="detail">Persistence disabled</text>
+
+            <rect x="1012" y="416" width="184" height="112" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="1032" y="448" class="node-name">Cairo basemap</text>
+            <text x="1032" y="468" class="technical">maps/data (host)</text>
+            <text x="1032" y="488" class="technical">→ /app/maps/data</text>
+            <text x="1032" y="508" class="detail">PMTiles, fonts and sprites</text>
+
+            <line x1="40" y1="636" x2="1240" y2="636" stroke="#cbd8cc"/>
+            <line x1="40" y1="664" x2="68" y2="664" stroke="#31583d" stroke-width="1.5"/>
+            <text x="78" y="668" class="legend">Network request or storage access</text>
+            <line x1="344" y1="664" x2="372" y2="664" stroke="#536653" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text x="382" y="668" class="legend">Asynchronous notification</text>
+            <rect x="628" y="656" width="24" height="16" rx="3" fill="#eff4ed" stroke="#a9b9a8" stroke-dasharray="3 2"/>
+            <text x="662" y="668" class="legend">Deployment boundary</text>
+          </svg>
+        </div>
+        <figcaption>Only Caddy publishes host ports. The two API replicas wait for MongoDB and Redis to become healthy and mount the map directory read-only. See the <a href="../deploy/Caddyfile">Caddy configuration</a> and <a href="../maps/README.md">map build instructions</a>.</figcaption>
+      </figure>
+    </section>
+
+    <section aria-labelledby="modules-heading">
+      <h2 id="modules-heading">Inside an API replica</h2>
+      <p class="section-intro">Express handles HTTP requests. Socket.IO shares the same Node server and notifies supervisors when tracking data changes.</p>
+      <figure>
+        <p class="scroll-hint">Scroll sideways to see the full diagram.</p>
+        <div class="diagram-container" tabindex="0" role="region" aria-label="API module diagram, horizontally scrollable">
+          <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="backend-architecture-modules-title backend-architecture-modules-desc">
+            <title id="backend-architecture-modules-title">TJ API modules and storage</title>
+            <desc id="backend-architecture-modules-desc">Express dispatches requests to six route groups, with MongoDB for persistence and Socket.IO notifications for job and GPS changes.</desc>
+            <defs>
+              <marker id="modules-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#536653"/>
+              </marker>
+              <marker id="modules-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#56752e"/>
+              </marker>
+              <marker id="modules-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <path d="M 0 0 L 8 3 L 0 6 Z" fill="#31583d"/>
+              </marker>
+            </defs>
+            <rect width="1280" height="720" fill="#f7f9f6"/>
+            <rect x="24" y="48" width="1220" height="556" rx="8" fill="#eff4ed" stroke="#a9b9a8" stroke-dasharray="6 5"/>
+            <rect x="44" y="38" width="168" height="20" fill="#f7f9f6"/>
+            <text x="52" y="52" class="zone-name">Node HTTP server / :5000</text>
+
+            <line x1="276" y1="180" x2="396" y2="180" stroke="#56752e" stroke-width="1.8" marker-end="url(#modules-accent)"/>
+            <line x1="396" y1="472" x2="276" y2="472" stroke="#536653" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#modules-arrow)"/>
+            <line x1="904" y1="260" x2="1004" y2="260" stroke="#536653" stroke-width="1.5" marker-end="url(#modules-arrow)"/>
+
+            <rect x="292" y="154" width="88" height="18" fill="#f7f9f6"/>
+            <text x="336" y="167" class="edge-name">HTTP routing</text>
+            <rect x="288" y="446" width="96" height="18" fill="#f7f9f6"/>
+            <text x="336" y="459" class="edge-name">Tracking change</text>
+            <rect x="912" y="234" width="84" height="18" fill="#f7f9f6"/>
+            <text x="954" y="247" class="edge-name">Mongoose I/O</text>
+
+            <rect x="48" y="100" width="228" height="184" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="68" y="132" class="node-name">Express middleware</text>
+            <text x="68" y="156" class="technical">/api/*</text>
+            <text x="68" y="192" class="detail">Security headers and CORS</text>
+            <text x="68" y="212" class="detail">Cookie parser and origin checks</text>
+            <text x="68" y="232" class="detail">JSON parser and activity hook</text>
+            <text x="68" y="252" class="detail">Route authentication and errors</text>
+
+            <rect x="48" y="396" width="228" height="152" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="68" y="428" class="node-name">Socket.IO</text>
+            <text x="68" y="452" class="technical">/socket.io/*</text>
+            <text x="68" y="480" class="detail">Origin and supervisor session checks</text>
+            <text x="68" y="500" class="detail">Redis relays across replicas</text>
+            <text x="68" y="520" class="detail">Coordinates fetched over HTTP</text>
+
+            <rect x="396" y="84" width="508" height="484" rx="8" fill="#ffffff" stroke="#78964b" stroke-width="1.3"/>
+            <rect x="397" y="85" width="506" height="47" rx="7" fill="#e8f3ce"/>
+            <text x="420" y="114" class="group-name">Routes, controllers and services</text>
+
+            <text x="420" y="156" class="node-name">Identity and user administration</text>
+            <text x="420" y="176" class="technical">/api/auth · /api/portal · /api/admin/users · /api/users</text>
+            <line x1="420" y1="192" x2="880" y2="192" stroke="#e5eae7"/>
+
+            <text x="420" y="220" class="node-name">Calendar and employee work</text>
+            <text x="420" y="240" class="technical">/api/mod · /api/employee</text>
+            <line x1="420" y1="256" x2="880" y2="256" stroke="#e5eae7"/>
+
+            <text x="420" y="284" class="node-name">Completion reports, photos and customer review</text>
+            <text x="420" y="304" class="technical">/api/employee · /api/task-photos · /api/customer-reviews</text>
+            <line x1="420" y1="320" x2="880" y2="320" stroke="#e5eae7"/>
+
+            <text x="420" y="348" class="node-name">Location sharing and history</text>
+            <text x="420" y="368" class="technical">/api/tracking</text>
+            <line x1="420" y1="384" x2="880" y2="384" stroke="#e5eae7"/>
+
+            <text x="420" y="412" class="node-name">Activity records and admin statistics</text>
+            <text x="420" y="432" class="technical">/api/admin/statistics</text>
+            <line x1="420" y1="448" x2="880" y2="448" stroke="#e5eae7"/>
+
+            <text x="420" y="476" class="node-name">Health and generated map assets</text>
+            <text x="420" y="496" class="technical">/api/health · /api/maps</text>
+            <text x="420" y="532" class="detail">The employee work and tracking routes trigger live notifications.</text>
+
+            <rect x="1004" y="156" width="212" height="268" rx="8" fill="#ffffff" stroke="#bdcabc"/>
+            <text x="1024" y="188" class="node-name">Mongoose models</text>
+            <text x="1024" y="216" class="technical">User</text>
+            <text x="1024" y="240" class="technical">EmployeeSchedule</text>
+            <text x="1024" y="264" class="technical">TaskPhoto</text>
+            <text x="1024" y="288" class="technical">Activity</text>
+            <text x="1024" y="312" class="technical">TrackingSession</text>
+            <text x="1024" y="336" class="technical">LocationPoint</text>
+            <text x="1024" y="360" class="technical">EmployeeLocation</text>
+            <text x="1024" y="392" class="detail">Backed by shared MongoDB</text>
+
+            <line x1="40" y1="636" x2="1240" y2="636" stroke="#cbd8cc"/>
+            <line x1="40" y1="664" x2="68" y2="664" stroke="#56752e" stroke-width="1.8"/>
+            <text x="78" y="668" class="legend">Request dispatch</text>
+            <line x1="248" y1="664" x2="276" y2="664" stroke="#536653" stroke-width="1.5"/>
+            <text x="286" y="668" class="legend">Database access</text>
+            <line x1="444" y1="664" x2="472" y2="664" stroke="#536653" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text x="482" y="668" class="legend">Tracking invalidation</text>
+          </svg>
+        </div>
+        <figcaption>The <a href="../server/src/index.js">Node entry point</a> initializes MongoDB and attaches Socket.IO. The <a href="../server/src/app.js">Express app</a> mounts the HTTP routes and shared middleware.</figcaption>
+      </figure>
+
+      <div class="notes">
+        <article>
+          <h3>Access</h3>
+          <p>Staff routes verify the signed <code>tj_session</code> cookie, then check the user’s current session version and role in MongoDB. Customer QR links use a report-scoped bearer token for the completed report, its photos, and confirmation.</p>
+          <p><a href="../server/src/middleware/auth.middleware.js">Staff authentication</a> · <a href="../server/src/services/customer-review.service.js">Customer review authorization</a></p>
+        </article>
+        <article>
+          <h3>Jobs and reports</h3>
+          <p>Each employee schedule embeds their jobs, completion reports, and customer confirmations. Conditional updates prevent overlapping bookings and reject stale job actions. Sharp processes uploaded images before <code>TaskPhoto</code> stores the WebP bytes.</p>
+          <p><a href="../server/src/services/calendar.service.js">Job workflow</a> · <a href="../server/src/services/task-photo.service.js">Photo processing</a></p>
+        </article>
+        <article>
+          <h3>Tracking and activity</h3>
+          <p>Employees share GPS for an active job. Tracking data expires after 30 days. The activity hook records selected successful staff actions after the response, and the admin statistics API aggregates those records.</p>
+          <p><a href="../server/src/services/tracking.service.js">Tracking</a> · <a href="../server/src/middleware/activity.middleware.js">Activity logging</a></p>
+        </article>
+      </div>
+    </section>
+
+    <footer>Based on repository commit <code>c2fde63</code> and its production Compose configuration. Local development uses the Vite proxy and a single API process. See <a href="../README.md">project setup</a>.</footer>
+  </main>
+</body>
+</html>

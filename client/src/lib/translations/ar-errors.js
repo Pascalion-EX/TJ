@@ -10,6 +10,14 @@ export default {
   'An account has no supported role.': 'لا يوجد دور مدعوم لهذا الحساب.',
   'Choose Yes or No for customer acceptance.': 'اختر نعم أو لا لموافقة العميل.',
   'Choose a task type: {value0}.': 'اختر نوع المهمة: {value0}.',
+  'Choose a valid Internal job subtype.':
+    'اختر نوعًا فرعيًا صالحًا للمهمة الداخلية.',
+  'Only Internal jobs can have an Internal job subtype.':
+    'الأنواع الفرعية الداخلية متاحة للمهام الداخلية فقط.',
+  'Only Custom jobs can have a custom job description.':
+    'وصف المهمة المخصصة متاح للمهام المخصصة فقط.',
+  'The custom job description must be text with at most {value0} characters.':
+    'يجب أن يكون وصف المهمة المخصصة نصًا لا يتجاوز {value0} حرفًا.',
   'Choose a valid account role.': 'اختر دورًا صالحًا للحساب.',
   'Choose a valid activity page.': 'اختر صفحة نشاط صالحة.',
   'Choose a valid employee.': 'اختر موظفًا صالحًا.',

@@ -9,6 +9,10 @@ import User from '../src/models/user.model.js'
 import EmployeeSchedule from '../src/models/employee-schedule.model.js'
 import TaskPhoto from '../src/models/task-photo.model.js'
 import { TrackingSession } from '../src/models/tracking.model.js'
+import {
+  INTERNAL_TASK_SUBTYPES,
+  MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+} from '../../shared/tasks.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
@@ -554,6 +558,7 @@ test('all four task types can be booked and returned by the calendar', async () 
     const end = `2026-10-27T${12 + index}:00:00.000Z`
     const response = await eventRequest({
       type,
+      ...(type === 'Internal' && { internalSubtype: 'air_jobs' }),
       address: '1 شارع التحرير، القاهرة',
       startAt: start,
       endAt: end,
@@ -570,6 +575,74 @@ test('all four task types can be booked and returned by the calendar', async () 
     response.body.events.map((event) => event.type),
     types,
   )
+})
+
+test('Internal subtypes and optional custom text survive all job read paths', async () => {
+  const description = 'افحص الوحدة في السطح\nBring a long ladder.'
+  const cases = Object.keys(INTERNAL_TASK_SUBTYPES).map((internalSubtype) => ({
+    internalSubtype,
+    customJobDescription:
+      internalSubtype === 'custom' ? `  ${description}  ` : undefined,
+  }))
+  cases.push({ internalSubtype: 'custom' })
+  const fields = (task) => [task.internalSubtype, task.customJobDescription]
+  const expected = []
+  for (const [
+    index,
+    { internalSubtype, customJobDescription },
+  ] of cases.entries()) {
+    const response = await eventRequest({
+      type: 'Internal',
+      internalSubtype,
+      customJobDescription,
+      startAt: `2026-10-27T${10 + index}:00:00.000Z`,
+      endAt: `2026-10-27T${11 + index}:00:00.000Z`,
+    }).expect(201)
+    expected.push([internalSubtype, customJobDescription?.trim()])
+    assert.deepEqual(fields(response.body.event), expected.at(-1))
+  }
+  const until = '2026-10-27T15:00:00.000Z'
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: until })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  const busy = await availability(startAt, until).expect(200)
+  const assigned = await employeeTasks().expect(200)
+  assert.deepEqual(calendar.body.events.map(fields), expected)
+  assert.deepEqual(busy.body.busy[0].events.map(fields), expected)
+  assert.deepEqual(assigned.body.tasks.map(fields), expected)
+  const custom = assigned.body.tasks.find((task) => task.customJobDescription)
+  await jobAction(custom._id, 'start').expect(200)
+  const response = await jobAction(custom._id, 'finish', 1).expect(200)
+  const finished = response.body.tasks.find((task) => task._id === custom._id)
+  assert.equal(finished.status, 'completed')
+  assert.equal(finished.completionReport, null)
+  assert.deepEqual(fields(finished), ['custom', description])
+})
+
+test('invalid Internal subtype and custom description combinations are rejected', async () => {
+  for (const invalid of [
+    { type: 'Internal' },
+    { type: 'Internal', internalSubtype: 'other' },
+    { type: 'Internal', internalSubtype: '__proto__' },
+    { internalSubtype: 'air_jobs' },
+    { customJobDescription: 'Use a spare bracket' },
+    {
+      type: 'Internal',
+      internalSubtype: 'air_jobs',
+      customJobDescription: 'Use a spare bracket',
+    },
+    { type: 'Internal', internalSubtype: 'custom', customJobDescription: 15 },
+    {
+      type: 'Internal',
+      internalSubtype: 'custom',
+      customJobDescription: 'a'.repeat(MAX_CUSTOM_JOB_DESCRIPTION_LENGTH + 1),
+    },
+  ]) {
+    await eventRequest(invalid).expect(400)
+  }
+  assert.equal(schedules.size, 0)
 })
 
 test('missing task type or address is rejected before a schedule is written', async () => {
@@ -1229,7 +1302,12 @@ test('a concurrent work change cleans up staged photos without attaching the rep
 })
 
 test('other task types reject Fixing reports and malformed multipart fields are rejected', async () => {
-  const task = (await eventRequest({ type: 'Internal' }).expect(201)).body.event
+  const task = (
+    await eventRequest({
+      type: 'Internal',
+      internalSubtype: 'air_jobs',
+    }).expect(201)
+  ).body.event
   await jobAction(task._id, 'start').expect(200)
   await finishFixing(task).expect(400)
   await request(app)
@@ -1595,9 +1673,14 @@ test('older completed Fixing reports can receive a customer link when reopened',
   assert.equal(response.body.report.customerName, fixingReport().customerName)
 })
 
-test('finishing completes the active job and prevents it from being started again', async () => {
-  const created = (await eventRequest({ type: 'Internal' }).expect(201)).body
-    .event
+test('finishing a legacy Internal job without a subtype prevents it from being started again', async () => {
+  const created = (
+    await eventRequest({
+      type: 'Internal',
+      internalSubtype: 'air_jobs',
+    }).expect(201)
+  ).body.event
+  delete schedules.get(alice._id.toString()).events[0].internalSubtype
   const started = (await jobAction(created._id, 'start').expect(200)).body
     .tasks[0]
   const finished = (await jobAction(created._id, 'finish', 1).expect(200)).body
@@ -1697,8 +1780,12 @@ test('concurrent starts of different jobs allow only one active job per employee
 })
 
 test('duplicate starts and competing finish/stop requests apply each version at most once', async () => {
-  const created = (await eventRequest({ type: 'Internal' }).expect(201)).body
-    .event
+  const created = (
+    await eventRequest({
+      type: 'Internal',
+      internalSubtype: 'air_jobs',
+    }).expect(201)
+  ).body.event
   const starts = await Promise.all([
     jobAction(created._id, 'start'),
     jobAction(created._id, 'start'),

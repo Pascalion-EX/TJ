@@ -5,6 +5,8 @@ import {
 } from '../../../shared/customer-review.js'
 import {
   COMPLETION_REPORT_TYPES,
+  INTERNAL_TASK_SUBTYPES,
+  MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
   TASK_ACTIONS,
   TASK_STATUS_LABELS,
   TASK_TYPES,
@@ -93,6 +95,12 @@ const reportSchema = new mongoose.Schema(
 const eventSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 140 },
   type: { type: String, required: true, enum: TASK_TYPES },
+  internalSubtype: { type: String, enum: Object.keys(INTERNAL_TASK_SUBTYPES) },
+  customJobDescription: {
+    type: String,
+    trim: true,
+    maxlength: MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  },
   address: { type: String, required: true, trim: true, maxlength: 500 },
   status: {
     type: String,

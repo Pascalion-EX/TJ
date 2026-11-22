@@ -2,7 +2,7 @@ import { t } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
 import Icon from './PortalIcon.jsx'
 import TaskStatus from './TaskStatus.jsx'
-import { calendarTime } from '../lib/calendar.js'
+import { calendarTime, taskTypeLabel } from '../lib/calendar.js'
 import TaskCompletionReport from './TaskCompletionReport.jsx'
 
 const timeLabel = (value) =>
@@ -22,8 +22,16 @@ export default function TaskInfo({ task }) {
         </div>
         <div>
           <dt>{t('Task type')}</dt>
-          <dd>{t(task.type) || t('Not recorded')}</dd>
+          <dd>{taskTypeLabel(task)}</dd>
         </div>
+        {task.customJobDescription && (
+          <div className="employee-task-info-wide">
+            <dt>{t('Custom job description')}</dt>
+            <dd className="employee-task-notes" dir="auto">
+              {task.customJobDescription}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t('Assigned employee')}</dt>
           <dd>{task.employee.publicName}</dd>

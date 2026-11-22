@@ -3,7 +3,12 @@ import { randomBytes } from 'node:crypto'
 import { DateTime } from 'luxon'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
-import { TASK_ACTIONS, TASK_TYPES } from '../../../shared/tasks.js'
+import {
+  INTERNAL_TASK_SUBTYPES,
+  MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  TASK_ACTIONS,
+  TASK_TYPES,
+} from '../../../shared/tasks.js'
 import { validateFixingReport } from './fixing-report.service.js'
 import { validateInstallationReport } from './installation-report.service.js'
 import { validateOverlookReport } from './overlook-report.service.js'
@@ -60,6 +65,10 @@ function eventDetails(event, employee) {
     _id: event._id,
     title: event.title,
     type: event.type || '',
+    ...(event.internalSubtype && { internalSubtype: event.internalSubtype }),
+    ...(event.customJobDescription && {
+      customJobDescription: event.customJobDescription,
+    }),
     address: event.address || '',
     status: event.status || 'waiting',
     version: event.version || 0,
@@ -175,6 +184,8 @@ export async function createCalendarEvent(body, createdBy) {
   const allowed = new Set([
     'title',
     'type',
+    'internalSubtype',
+    'customJobDescription',
     'address',
     'employeeId',
     'startAt',
@@ -200,6 +211,30 @@ export async function createCalendarEvent(body, createdBy) {
   }
   if (!TASK_TYPES.includes(body.type)) {
     throw badRequest(`Choose a task type: ${TASK_TYPES.join(', ')}.`)
+  }
+  const { internalSubtype, customJobDescription } = body
+  if (body.type === 'Internal') {
+    if (
+      typeof internalSubtype !== 'string' ||
+      !Object.hasOwn(INTERNAL_TASK_SUBTYPES, internalSubtype)
+    ) {
+      throw badRequest('Choose a valid Internal job subtype.')
+    }
+  } else if (internalSubtype !== undefined) {
+    throw badRequest('Only Internal jobs can have an Internal job subtype.')
+  }
+  if (customJobDescription !== undefined) {
+    if (internalSubtype !== 'custom') {
+      throw badRequest('Only Custom jobs can have a custom job description.')
+    }
+    if (
+      typeof customJobDescription !== 'string' ||
+      customJobDescription.trim().length > MAX_CUSTOM_JOB_DESCRIPTION_LENGTH
+    ) {
+      throw badRequest(
+        `The custom job description must be text with at most ${MAX_CUSTOM_JOB_DESCRIPTION_LENGTH} characters.`,
+      )
+    }
   }
   if (
     typeof body.address !== 'string' ||
@@ -233,6 +268,8 @@ export async function createCalendarEvent(body, createdBy) {
       {
         title: body.title.trim(),
         type: body.type,
+        internalSubtype,
+        customJobDescription: customJobDescription?.trim() || undefined,
         address: body.address.trim(),
         ...range,
         notes: body.notes?.trim() || '',

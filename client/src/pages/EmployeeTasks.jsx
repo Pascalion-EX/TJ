@@ -6,7 +6,7 @@ import PortalModal from '../components/PortalModal.jsx'
 import TaskInfo from '../components/TaskInfo.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
 import { useEmployeeWork } from '../lib/employee-work.js'
-import { calendarTime, eventTimeLabel } from '../lib/calendar.js'
+import { calendarTime, eventTimeLabel, taskTypeLabel } from '../lib/calendar.js'
 import { usePhoneLayout } from '../lib/responsive.js'
 import { navigate } from '../lib/navigation.js'
 import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
@@ -279,7 +279,7 @@ export default function EmployeeTasks() {
                             <span>{task.title}</span>
                             <span className="employee-mobile-meta">
                               <TaskStatus status={task.status} />
-                              <span>{t(task.type) || t('Not recorded')}</span>
+                              <span>{taskTypeLabel(task)}</span>
                               <span>
                                 {calendarTime(task.startAt).toFormat(
                                   'd LLL yyyy',
@@ -293,7 +293,7 @@ export default function EmployeeTasks() {
                         </button>
                       </th>
                       <td className="employee-desktop-column">
-                        {t(task.type) || t('Not recorded')}
+                        {taskTypeLabel(task)}
                       </td>
                       <td className="employee-desktop-column">
                         <TaskStatus status={task.status} />

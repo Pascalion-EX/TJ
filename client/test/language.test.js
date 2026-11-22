@@ -26,7 +26,11 @@ import {
   CUSTOMER_RATINGS,
   PRICE_FAIRNESS_OPTIONS,
 } from '../../shared/customer-review.js'
-import { TASK_TYPES, TASK_STATUS_LABELS } from '../../shared/tasks.js'
+import {
+  INTERNAL_TASK_SUBTYPES,
+  TASK_TYPES,
+  TASK_STATUS_LABELS,
+} from '../../shared/tasks.js'
 import { USER_ROLES, roleLabel } from '../../shared/roles.js'
 
 beforeEach(() => setLanguage('en'))
@@ -204,6 +208,7 @@ test('all static interface translations and shared form labels have Arabic entri
       ...PRICE_FAIRNESS_OPTIONS,
     ].map(({ label }) => label),
     ...TASK_TYPES,
+    ...Object.values(INTERNAL_TASK_SUBTYPES),
     ...Object.values(TASK_STATUS_LABELS),
     ...USER_ROLES.map(roleLabel),
     ...OVERLOOK_ACCEPTANCE_OPTIONS,

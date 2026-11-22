@@ -1,10 +1,22 @@
 import { DateTime } from 'luxon'
-import { getLocale } from './language.js'
+import { INTERNAL_TASK_SUBTYPES } from '../../../shared/tasks.js'
+import { getLocale, t } from './language.js'
 
 export { TASK_TYPES } from '../../../shared/tasks.js'
 
 export const CALENDAR_ZONE = 'Africa/Cairo'
 export const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm"
+
+export function taskTypeLabel(task) {
+  const type = t(task.type || 'Not recorded')
+  if (
+    task.type === 'Internal' &&
+    Object.hasOwn(INTERNAL_TASK_SUBTYPES, task.internalSubtype)
+  ) {
+    return `${type} · ${t(INTERNAL_TASK_SUBTYPES[task.internalSubtype])}`
+  }
+  return type
+}
 
 export function taskAddressUrl(address) {
   if (typeof address !== 'string' || !address.trim()) return ''
