@@ -1,3 +1,5 @@
+import { t, setPageTitle } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
@@ -6,15 +8,19 @@ import TaskStatus from '../components/TaskStatus.jsx'
 import { useEmployeeWork } from '../lib/employee-work.js'
 import { calendarTime, eventTimeLabel } from '../lib/calendar.js'
 import { usePhoneLayout } from '../lib/responsive.js'
+import { navigate } from '../lib/navigation.js'
+import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
 import './employee.css'
 
 function StartTask({ task }) {
+  useLanguage()
+
   const { act, busy, actionError } = useEmployeeWork()
   return (
     <div className="employee-start-action">
       {actionError && (
         <p className="admin-alert error" role="alert">
-          {actionError}
+          {t(actionError)}
         </p>
       )}
       {!task.status || task.status === 'waiting' ? (
@@ -24,16 +30,31 @@ function StartTask({ task }) {
           disabled={busy}
           onClick={() => act(task, 'start')}
         >
-          {busy ? 'Starting…' : 'Start job'}
+          {busy ? t('Starting…') : t('Start job')}
         </button>
       ) : (
-        <p className="muted">This job is completed.</p>
+        <>
+          <p className="muted">{t('This job is completed.')}</p>
+          {COMPLETION_REPORT_TYPES.includes(task.type) &&
+            task.completionReport && (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => navigate(`/employee/confirmation/${task._id}`)}
+              >
+                {t('Customer confirmation')}
+              </button>
+            )}
+        </>
       )}
     </div>
   )
 }
 
 function TaskDetails({ task, headingRef, onClose, phone }) {
+  useLanguage()
+
   const { busy } = useEmployeeWork()
   if (phone) {
     return task ? (
@@ -58,7 +79,7 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
         <>
           <div className="employee-task-card-heading">
             <div>
-              <p className="eyebrow">TASK DETAILS</p>
+              <p className="eyebrow">{t('TASK DETAILS')}</p>
               <h2 id="employee-task-title" ref={headingRef} tabIndex={-1}>
                 {task.title}
               </h2>
@@ -68,7 +89,7 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
               className="icon-button"
               onClick={onClose}
               disabled={busy}
-              aria-label="Close task details"
+              aria-label={t('Close task details')}
             >
               <Icon name="close" />
             </button>
@@ -81,11 +102,12 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
           <span className="employee-task-symbol">
             <Icon name="calendar" />
           </span>
-          <p className="eyebrow">TASK DETAILS</p>
-          <h2 id="employee-task-title">Select a task</h2>
+          <p className="eyebrow">{t('TASK DETAILS')}</p>
+          <h2 id="employee-task-title">{t('Select a task')}</h2>
           <p className="muted">
-            Choose an assignment from the table to see its schedule, address,
-            and instructions.
+            {t(
+              'Choose an assignment from the table to see its schedule, address, and instructions.',
+            )}
           </p>
         </div>
       )}
@@ -94,6 +116,8 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
 }
 
 export default function EmployeeTasks() {
+  useLanguage()
+
   const { tasks, refreshing, busy, error, refresh } = useEmployeeWork()
   const [selectedId, setSelectedId] = useState('')
   const headingRef = useRef(null)
@@ -102,7 +126,7 @@ export default function EmployeeTasks() {
   const selectedTask = tasks.find((task) => task._id === selectedId)
 
   useEffect(() => {
-    document.title = 'TJ | My tasks'
+    setPageTitle('TJ | My tasks')
   }, [])
 
   useEffect(() => {
@@ -125,10 +149,10 @@ export default function EmployeeTasks() {
     <main className="employee-workspace">
       <div className="page-heading employee-page-heading">
         <div>
-          <p className="eyebrow">EMPLOYEE PORTAL</p>
-          <h1>My tasks</h1>
+          <p className="eyebrow">{t('EMPLOYEE PORTAL')}</p>
+          <h1>{t('My tasks')}</h1>
           <p className="muted">
-            Your assignments and the details you need for each job.
+            {t('Your assignments and the details you need for each job.')}
           </p>
         </div>
         <button
@@ -138,7 +162,7 @@ export default function EmployeeTasks() {
           disabled={refreshing || busy}
         >
           <Icon name="refresh" />
-          {refreshing ? 'Refreshing…' : 'Refresh tasks'}
+          {refreshing ? t('Refreshing…') : t('Refresh tasks')}
         </button>
       </div>
       <div className="employee-task-layout">
@@ -149,54 +173,54 @@ export default function EmployeeTasks() {
         >
           <div className="employee-task-list-heading">
             <div>
-              <h2 id="employee-tasks-title">Assigned tasks</h2>
-              <p className="muted">Select a task to view its details.</p>
+              <h2 id="employee-tasks-title">{t('Assigned tasks')}</h2>
+              <p className="muted">{t('Select a task to view its details.')}</p>
             </div>
             {!loading && !error && (
               <span className="count-badge">
-                {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+                {tasks.length} {tasks.length === 1 ? t('task') : t('tasks')}
               </span>
             )}
           </div>
           {loading ? (
             <p className="employee-task-message" role="status">
-              Loading your tasks…
+              {t('Loading your tasks…')}
             </p>
           ) : error ? (
             <div className="employee-task-error">
               <p className="admin-alert error" role="alert">
-                {error}
+                {t(error)}
               </p>
               <button
                 type="button"
                 className="secondary-button"
                 onClick={refresh}
               >
-                Try again
+                {t('Try again')}
               </button>
             </div>
           ) : tasks.length ? (
             <div
               className="employee-task-table-scroll"
               role="region"
-              aria-label="Assigned tasks table"
+              aria-label={t('Assigned tasks table')}
               tabIndex={0}
             >
               <table className="employee-task-table">
                 <caption className="sr-only">
-                  Tasks assigned to you. All times are Cairo time.
+                  {t('Tasks assigned to you. All times are Cairo time.')}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Task</th>
+                    <th scope="col">{t('Task')}</th>
                     <th scope="col" className="employee-desktop-column">
-                      Type
+                      {t('Type')}
                     </th>
                     <th scope="col" className="employee-desktop-column">
-                      Status
+                      {t('Status')}
                     </th>
                     <th scope="col" className="employee-desktop-column">
-                      Schedule
+                      {t('Schedule')}
                     </th>
                   </tr>
                 </thead>
@@ -225,7 +249,7 @@ export default function EmployeeTasks() {
                             <span>{task.title}</span>
                             <span className="employee-mobile-meta">
                               <TaskStatus status={task.status} />
-                              <span>{task.type || 'Not recorded'}</span>
+                              <span>{t(task.type) || t('Not recorded')}</span>
                               <span>
                                 {calendarTime(task.startAt).toFormat(
                                   'd LLL yyyy',
@@ -239,7 +263,7 @@ export default function EmployeeTasks() {
                         </button>
                       </th>
                       <td className="employee-desktop-column">
-                        {task.type || 'Not recorded'}
+                        {t(task.type) || t('Not recorded')}
                       </td>
                       <td className="employee-desktop-column">
                         <TaskStatus status={task.status} />
@@ -258,15 +282,17 @@ export default function EmployeeTasks() {
           ) : (
             <div className="employee-task-message">
               <Icon name="calendar" />
-              <h3>No tasks assigned yet</h3>
+              <h3>{t('No tasks assigned yet')}</h3>
               <p>
-                Tasks will appear here when your moderator assigns you a job.
+                {t(
+                  'Tasks will appear here when your moderator assigns you a job.',
+                )}
               </p>
             </div>
           )}
           <p className="employee-task-timezone">
             <Icon name="clock" />
-            All times are Cairo time.
+            {t('All times are Cairo time.')}
           </p>
         </section>
         <TaskDetails

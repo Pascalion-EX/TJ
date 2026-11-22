@@ -1,7 +1,6 @@
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
-import morgan from 'morgan'
 import cookieParser from 'cookie-parser'
 import { env } from './config/env.js'
 import healthRoutes from './routes/health.routes.js'
@@ -10,6 +9,8 @@ import adminRoutes from './routes/admin.routes.js'
 import authRoutes from './routes/auth.routes.js'
 import trackingRoutes from './routes/tracking.routes.js'
 import mapsRoutes from './routes/maps.routes.js'
+import taskPhotoRoutes from './routes/task-photo.routes.js'
+import customerReviewRoutes from './routes/customer-review.routes.js'
 import { requireTrustedOrigin } from './middleware/origin.middleware.js'
 import { trackActivity } from './middleware/activity.middleware.js'
 import {
@@ -33,7 +34,6 @@ app.use(
 app.use(cookieParser())
 app.use(requireTrustedOrigin)
 app.use(express.json({ limit: '1mb' }))
-if (env.nodeEnv !== 'test') app.use(morgan('dev'))
 app.use(trackActivity())
 
 app.use('/api/health', healthRoutes)
@@ -45,6 +45,8 @@ app.use('/api/mod', modRoutes)
 app.use('/api/employee', employeeRoutes)
 app.use('/api/tracking', trackingRoutes)
 app.use('/api/maps', mapsRoutes)
+app.use('/api/task-photos', taskPhotoRoutes)
+app.use('/api/customer-reviews', customerReviewRoutes)
 
 // Mount application routes above the fallback middleware.
 app.use(notFound)

@@ -5,7 +5,7 @@ import * as tracking from '../services/tracking.service.js'
 const router = Router()
 router.use(authenticate)
 const employee = requireRole('Employess')
-const supervisor = requireRole('Moderator')
+const supervisor = requireRole('Moderator', 'upperEmployee')
 const changed = (req) =>
   req.app.get('trackingIO')?.to('tracking-supervisors').emit('tracking:changed')
 router.get('/current', employee, async (req, res) => {

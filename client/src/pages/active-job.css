@@ -30,7 +30,7 @@
   bottom: 0;
   margin-top: auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
   background: #f7f9f6;
@@ -45,6 +45,9 @@
   margin: 0;
   color: #627255;
   font-size: 14px;
+}
+#return-job-dialog .modal-heading {
+  margin-bottom: 14px;
 }
 .employee-start-action {
   padding: 0 24px 24px;
@@ -83,11 +86,29 @@
     padding-bottom: 0;
   }
   .active-work-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
-  .active-work-actions .primary-button {
-    grid-column: 1 / -1;
+  #return-job-dialog {
+    width: min(480px, calc(100% - 32px));
+    height: fit-content;
+    max-height: calc(100dvh - 40px);
+    margin: auto;
+    padding: 20px;
+    border-radius: 14px;
+  }
+  #return-job-dialog .modal-heading,
+  #return-job-dialog .modal-actions {
+    position: static;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  #return-job-dialog .modal-heading {
+    align-items: center;
+    border: 0;
+    padding-block: 0;
+  }
+  #return-job-dialog .modal-actions {
+    padding-bottom: 0;
   }
   .employee-start-action {
     padding-inline: 16px;
@@ -99,13 +120,5 @@
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: #fff;
-  }
-}
-@media (min-width: 701px) and (max-height: 500px) and (pointer: coarse) {
-  .active-work-actions {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .active-work-actions .primary-button {
-    grid-column: auto;
   }
 }

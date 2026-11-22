@@ -126,7 +126,7 @@ body:has(dialog[open]) {
     display: none;
   }
   .admin-main {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .admin-shell .admin-topbar {
     height: auto;

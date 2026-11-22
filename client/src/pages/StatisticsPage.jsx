@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { t, setPageTitle, formatNumber } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
+import { useEffect, useRef, useState } from 'react'
 import PortalFrame from '../components/PortalFrame.jsx'
+import PortalModal from '../components/PortalModal.jsx'
 import Icon from '../components/PortalIcon.jsx'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { calendarTime } from '../lib/calendar.js'
+import { USER_ROLES, roleLabel } from '../../../shared/roles.js'
 import './statistics.css'
 
-const roleLabel = (role) => (role === 'Employess' ? 'Employee' : role)
-const number = (value) => new Intl.NumberFormat('en').format(value)
+const number = (value) => formatNumber(value)
 const timeLabel = (value) => calendarTime(value).toFormat('d LLL yyyy, HH:mm')
 
 function period(days = 30) {
@@ -22,14 +25,18 @@ function period(days = 30) {
 }
 
 function RoleBadge({ role }) {
+  useLanguage()
+
   return (
     <span className={`role-badge role-${role.toLowerCase()}`}>
-      {roleLabel(role)}
+      {t(roleLabel(role))}
     </span>
   )
 }
 
 function DailyActivity({ daily }) {
+  useLanguage()
+
   const [selected, setSelected] = useState('')
   const peak = daily.reduce((best, day) =>
     day.count > best.count ? day : best,
@@ -40,9 +47,9 @@ function DailyActivity({ daily }) {
     <section className="users-card" aria-labelledby="daily-title">
       <div className="users-card-heading">
         <div>
-          <h2 id="daily-title">Activity over time</h2>
+          <h2 id="daily-title">{t('Activity over time')}</h2>
           <p className="muted">
-            Select a day to see its total. All times are Cairo.
+            {t('Select a day to see its total. All times are Cairo.')}
           </p>
         </div>
         <Icon name="chart" className="statistics-heading-icon" />
@@ -57,9 +64,15 @@ function DailyActivity({ daily }) {
               type="button"
               key={day.date}
               className="statistics-chart-day"
-              aria-label={`${day.date}: ${number(day.count)} actions`}
+              aria-label={t('{date}: {value1} actions', {
+                date: day.date,
+                value1: number(day.count),
+              })}
               aria-pressed={current.date === day.date}
-              title={`${day.date}: ${number(day.count)} actions`}
+              title={t('{date}: {value1} actions', {
+                date: day.date,
+                value1: number(day.count),
+              })}
               onClick={() => setSelected(day.date)}
             >
               <span style={{ height: `${(day.count / maximum) * 100}%` }} />
@@ -72,8 +85,11 @@ function DailyActivity({ daily }) {
         <span>{calendarTime(daily.at(-1).date).toFormat('d LLL')}</span>
       </div>
       <p className="statistics-chart-caption" aria-live="polite">
-        <strong>{number(current.count)} actions</strong>
-        {' on '}
+        <strong>
+          {number(current.count)}
+          {t(' actions')}
+        </strong>
+        {t(' on ')}
         {calendarTime(current.date).toFormat('d LLL yyyy')}
       </p>
     </section>
@@ -81,6 +97,8 @@ function DailyActivity({ daily }) {
 }
 
 function Breakdown({ title, items }) {
+  useLanguage()
+
   const total = items.reduce((sum, item) => sum + item.count, 0)
   return (
     <section className="users-card statistics-breakdown" aria-label={title}>
@@ -91,7 +109,7 @@ function Breakdown({ title, items }) {
         {items.map((item) => (
           <div key={item.label}>
             <div className="statistics-breakdown-label">
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
               <strong>{number(item.count)}</strong>
             </div>
             <div className="statistics-meter" aria-hidden="true">
@@ -101,8 +119,9 @@ function Breakdown({ title, items }) {
             </div>
             {item.activePeople !== undefined && (
               <p className="muted">
-                {number(item.activePeople)} active{' '}
-                {item.activePeople === 1 ? 'person' : 'people'}
+                {number(item.activePeople)}
+                {t(' active')}{' '}
+                {item.activePeople === 1 ? t('person') : t('people')}
               </p>
             )}
           </div>
@@ -113,12 +132,20 @@ function Breakdown({ title, items }) {
 }
 
 export default function StatisticsPage() {
+  useLanguage()
+
   const { clearSession } = useAuth()
   const [filters, setFilters] = useState(period)
   const [draft, setDraft] = useState(filters)
   const [person, setPerson] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [result, setResult] = useState(null)
+  const [showClear, setShowClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [clearError, setClearError] = useState('')
+  const [notice, setNotice] = useState('')
+  const clearingRef = useRef(false)
+  const loadController = useRef(null)
   const query = new URLSearchParams(filters).toString()
   const key = `${query}:${refresh}`
   const current = result?.key === key ? result : null
@@ -126,11 +153,13 @@ export default function StatisticsPage() {
   const loading = !current
 
   useEffect(() => {
-    document.title = 'TJ | Activity statistics'
+    setPageTitle('TJ | Activity statistics')
   }, [])
 
   useEffect(() => {
+    if (clearing) return
     const controller = new AbortController()
+    loadController.current = controller
     api(`/admin/statistics?${query}`, {
       signal: controller.signal,
       cache: 'no-store',
@@ -145,7 +174,38 @@ export default function StatisticsPage() {
         else setResult({ key, error: error.message })
       })
     return () => controller.abort()
-  }, [query, key, clearSession])
+  }, [query, key, clearSession, clearing])
+
+  async function clearStatistics() {
+    if (clearingRef.current) return
+    clearingRef.current = true
+    loadController.current?.abort()
+    setClearing(true)
+    setClearError('')
+    setNotice('')
+    try {
+      const { deletedCount } = await api('/admin/statistics', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed: true }),
+      })
+      setResult(null)
+      setFilters((current) => ({ ...current, page: 1, userId: '' }))
+      setPerson('')
+      setRefresh((value) => value + 1)
+      setShowClear(false)
+      setNotice(
+        `Cleared ${number(deletedCount)} activity ${deletedCount === 1 ? 'record' : 'records'}. New activity will continue to be recorded.`,
+      )
+    } catch (error) {
+      if (error.status === 401)
+        clearSession('Please sign in again to continue.')
+      else setClearError(error.message)
+    } finally {
+      clearingRef.current = false
+      setClearing(false)
+    }
+  }
 
   function apply(event) {
     event.preventDefault()
@@ -198,35 +258,58 @@ export default function StatisticsPage() {
 
   return (
     <PortalFrame>
-      <main className="role-portal-content statistics-content">
+      <main
+        className="role-portal-content statistics-content"
+        aria-busy={clearing}
+      >
         <div className="page-heading">
           <div>
-            <p className="eyebrow">WORKSPACE INSIGHTS · ADMIN ONLY</p>
+            <p className="eyebrow">{t('WORKSPACE INSIGHTS · ADMIN ONLY')}</p>
             <h1>
-              Activity statistics<span>.</span>
+              {t('Activity statistics')}
+              <span>.</span>
             </h1>
             <p className="muted">
-              See how your team uses TJ, across every portal.
+              {t('See how your team uses TJ, across every portal.')}
             </p>
           </div>
-          <button
-            className="secondary-button"
-            disabled={loading}
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            <Icon name="refresh" />
-            Refresh
-          </button>
+          <div className="statistics-heading-actions">
+            <button
+              className="secondary-button"
+              disabled={loading || clearing}
+              onClick={() => setRefresh((value) => value + 1)}
+            >
+              <Icon name="refresh" />
+              {t('Refresh')}
+            </button>
+            <button
+              className="danger-button"
+              disabled={loading || clearing}
+              onClick={() => {
+                setClearError('')
+                setShowClear(true)
+              }}
+            >
+              {t('Clear statistics')}
+            </button>
+          </div>
         </div>
+
+        {notice && (
+          <div className="admin-alert success" role="status">
+            {t(notice)}
+          </div>
+        )}
 
         <section
           className="users-card statistics-filters"
-          aria-label="Statistics filters"
+          aria-label={t('Statistics filters')}
         >
           <form onSubmit={apply}>
             <label>
-              From
+              {t('From')}
               <input
+                dir="ltr"
                 type="date"
                 required
                 value={draft.from}
@@ -237,8 +320,9 @@ export default function StatisticsPage() {
               />
             </label>
             <label>
-              Through
+              {t('Through')}
               <input
+                dir="ltr"
                 type="date"
                 required
                 value={draft.to}
@@ -249,20 +333,22 @@ export default function StatisticsPage() {
               />
             </label>
             <label>
-              Account role
+              {t('Account role')}
               <select
                 value={draft.role}
                 onChange={(event) =>
                   setDraft({ ...draft, role: event.target.value })
                 }
               >
-                <option value="all">All roles</option>
-                <option value="Moderator">Moderator</option>
-                <option value="Employess">Employee</option>
-                <option value="Admin">Admin</option>
+                <option value="all">{t('All roles')}</option>
+                {USER_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {t(roleLabel(role))}
+                  </option>
+                ))}
               </select>
             </label>
-            <button className="primary-button">Apply filters</button>
+            <button className="primary-button">{t('Apply filters')}</button>
           </form>
           <div className="statistics-periods">
             {[7, 30, 90].map((days) => (
@@ -272,17 +358,22 @@ export default function StatisticsPage() {
                 className="text-button"
                 onClick={() => preset(days)}
               >
-                Last {days} days
+                {t('Last ')}
+                {days}
+                {t(' days')}
               </button>
             ))}
-            <span className="muted">Dates and times in Africa/Cairo</span>
+            <span className="muted">
+              {t('Dates and times in Africa/Cairo')}
+            </span>
           </div>
         </section>
 
         {person && (
           <div className="statistics-person-filter" role="status">
             <span>
-              Showing activity for <strong>{person}</strong>
+              {t('Showing activity for ')}
+              <strong>{person}</strong>
             </span>
             <button
               className="text-button"
@@ -291,7 +382,7 @@ export default function StatisticsPage() {
                 setFilters({ ...filters, userId: '', page: 1 })
               }}
             >
-              Clear person filter
+              {t('Clear person filter')}
               <Icon name="close" />
             </button>
           </div>
@@ -299,17 +390,17 @@ export default function StatisticsPage() {
 
         {loading && (
           <div className="statistics-state" role="status">
-            Loading activity statistics…
+            {t('Loading activity statistics…')}
           </div>
         )}
         {current?.error && (
           <div className="admin-alert error" role="alert">
-            {current.error}
+            {t(current.error)}
             <button
               className="text-button"
               onClick={() => setRefresh((value) => value + 1)}
             >
-              Try again
+              {t('Try again')}
             </button>
           </div>
         )}
@@ -318,16 +409,16 @@ export default function StatisticsPage() {
           <>
             <section
               className="stats-grid statistics-summary"
-              aria-label="Activity totals"
+              aria-label={t('Activity totals')}
             >
               {cards.map(([label, count, description, icon]) => (
                 <div className="stat-card" key={label}>
                   <div className="stat-top">
-                    <span>{label}</span>
+                    <span>{t(label)}</span>
                     <Icon name={icon} />
                   </div>
                   <strong>{number(count)}</strong>
-                  <p>{description}</p>
+                  <p>{t(description)}</p>
                 </div>
               ))}
             </section>
@@ -335,10 +426,11 @@ export default function StatisticsPage() {
             {!data.summary.totalActions && (
               <div className="statistics-state users-card" role="status">
                 <Icon name="chart" />
-                <h2>No activity in this period</h2>
+                <h2>{t('No activity in this period')}</h2>
                 <p className="muted">
-                  Try another period or role. Actions are recorded from the
-                  introduction of activity tracking.
+                  {t(
+                    'Try another period or role. Actions are recorded from the introduction of activity tracking.',
+                  )}
                 </p>
               </div>
             )}
@@ -346,14 +438,17 @@ export default function StatisticsPage() {
             <div className="statistics-panels">
               <DailyActivity daily={data.daily} />
               <Breakdown
-                title="Activity by role"
+                title={t('Activity by role')}
                 items={data.byRole.map((item) => ({
                   ...item,
                   label: roleLabel(item.role),
                 }))}
               />
             </div>
-            <Breakdown title="Actions across the site" items={data.byAction} />
+            <Breakdown
+              title={t('Actions across the site')}
+              items={data.byAction}
+            />
 
             <section
               className="users-card statistics-table"
@@ -361,10 +456,11 @@ export default function StatisticsPage() {
             >
               <div className="users-card-heading">
                 <div>
-                  <h2 id="people-title">Most active people</h2>
+                  <h2 id="people-title">{t('Most active people')}</h2>
                   <p className="muted">
-                    Up to 50 people, ordered by actions in the selected period.
-                    Choose a person to view their activity.
+                    {t(
+                      'Up to 50 people, ordered by actions in the selected period. Choose a person to view their activity.',
+                    )}
                   </p>
                 </div>
               </div>
@@ -383,7 +479,7 @@ export default function StatisticsPage() {
                         'Activity',
                       ].map((heading) => (
                         <th key={heading} scope="col" role="columnheader">
-                          {heading}
+                          {t(heading)}
                         </th>
                       ))}
                     </tr>
@@ -391,36 +487,38 @@ export default function StatisticsPage() {
                   <tbody role="rowgroup">
                     {data.people.map((item) => (
                       <tr key={item._id} role="row">
-                        <td role="cell" data-label="Person">
+                        <td role="cell" data-label={t('Person')}>
                           <strong>{item.name}</strong>
                           <div className="username-cell">@{item.username}</div>
                         </td>
-                        <td role="cell" data-label="Role">
+                        <td role="cell" data-label={t('Role')}>
                           <RoleBadge role={item.role} />
                         </td>
-                        <td role="cell" data-label="Actions">
+                        <td role="cell" data-label={t('Actions')}>
                           {number(item.count)}
                         </td>
-                        <td role="cell" data-label="Sign-ins">
+                        <td role="cell" data-label={t('Sign-ins')}>
                           {number(item.signIns)}
                         </td>
-                        <td role="cell" data-label="Events created">
+                        <td role="cell" data-label={t('Events created')}>
                           {number(item.eventsCreated)}
                         </td>
-                        <td role="cell" data-label="Events cancelled">
+                        <td role="cell" data-label={t('Events cancelled')}>
                           {number(item.eventsCancelled)}
                         </td>
                         <td
                           role="cell"
-                          data-label="Last active (Cairo)"
+                          data-label={t('Last active (Cairo)')}
                           className="date-cell"
                         >
                           {timeLabel(item.lastActive)}
                         </td>
-                        <td role="cell" data-label="Activity">
+                        <td role="cell" data-label={t('Activity')}>
                           <button
                             className="text-button"
-                            aria-label={`View activity for ${item.name}`}
+                            aria-label={t('View activity for {name}', {
+                              name: item.name,
+                            })}
                             onClick={() => {
                               setPerson(item.name)
                               setFilters({
@@ -430,7 +528,7 @@ export default function StatisticsPage() {
                               })
                             }}
                           >
-                            View activity
+                            {t('View activity')}
                             <Icon name="chevronRight" />
                           </button>
                         </td>
@@ -439,7 +537,7 @@ export default function StatisticsPage() {
                     {!data.people.length && (
                       <tr role="row">
                         <td role="cell" colSpan={8} className="table-empty">
-                          No people with recorded activity.
+                          {t('No people with recorded activity.')}
                         </td>
                       </tr>
                     )}
@@ -455,14 +553,15 @@ export default function StatisticsPage() {
               <div className="users-card-heading">
                 <div>
                   <h2 id="recent-title">
-                    Recent activity
+                    {t('Recent activity')}
                     <span className="count-badge">
                       {number(data.pagination.total)}
                     </span>
                   </h2>
                   <p className="muted">
-                    Successful actions, newest first. Names and roles reflect
-                    the time of each action.
+                    {t(
+                      'Successful actions, newest first. Names and roles reflect the time of each action.',
+                    )}
                   </p>
                 </div>
               </div>
@@ -478,7 +577,7 @@ export default function StatisticsPage() {
                         'Subject',
                       ].map((heading) => (
                         <th key={heading} scope="col" role="columnheader">
-                          {heading}
+                          {t(heading)}
                         </th>
                       ))}
                     </tr>
@@ -488,36 +587,38 @@ export default function StatisticsPage() {
                       <tr key={item._id} role="row">
                         <td
                           role="cell"
-                          data-label="When (Cairo)"
+                          data-label={t('When (Cairo)')}
                           className="date-cell"
                         >
                           {timeLabel(item.createdAt)}
                         </td>
-                        <td role="cell" data-label="Person">
+                        <td role="cell" data-label={t('Person')}>
                           <strong>{item.actorName}</strong>
                           <div className="username-cell">
                             @{item.actorUsername}
                           </div>
                         </td>
-                        <td role="cell" data-label="Role">
+                        <td role="cell" data-label={t('Role')}>
                           <RoleBadge role={item.actorRole} />
                         </td>
-                        <td role="cell" data-label="Action">
-                          {item.label}
+                        <td role="cell" data-label={t('Action')}>
+                          {t(item.label)}
                         </td>
                         <td
                           role="cell"
-                          data-label="Subject"
+                          data-label={t('Subject')}
                           className="statistics-subject"
                         >
-                          {item.subjectName || item.subjectId || '—'}
+                          {item.action === 'portal.viewed'
+                            ? t(item.subjectName || item.subjectId || '—')
+                            : item.subjectName || item.subjectId || '—'}
                         </td>
                       </tr>
                     ))}
                     {!data.recent.length && (
                       <tr role="row">
                         <td role="cell" colSpan={5} className="table-empty">
-                          No recorded actions match these filters.
+                          {t('No recorded actions match these filters.')}
                         </td>
                       </tr>
                     )}
@@ -526,9 +627,11 @@ export default function StatisticsPage() {
               </div>
               <div className="statistics-pagination">
                 <span>
-                  Page {number(data.pagination.page)} of{' '}
-                  {number(data.pagination.pages)} ·{' '}
-                  {number(data.pagination.total)} actions
+                  {t('Page ')}
+                  {number(data.pagination.page)}
+                  {t(' of')} {number(data.pagination.pages)} ·{' '}
+                  {number(data.pagination.total)}
+                  {t(' actions')}
                 </span>
                 <div>
                   <button
@@ -539,7 +642,7 @@ export default function StatisticsPage() {
                     }
                   >
                     <Icon name="chevronLeft" />
-                    Previous
+                    {t('Previous')}
                   </button>
                   <button
                     className="secondary-button"
@@ -548,7 +651,7 @@ export default function StatisticsPage() {
                       setFilters({ ...filters, page: filters.page + 1 })
                     }
                   >
-                    Next
+                    {t('Next')}
                     <Icon name="chevronRight" />
                   </button>
                 </div>
@@ -558,10 +661,47 @@ export default function StatisticsPage() {
         )}
         <p className="statistics-footnote muted">
           <Icon name="shield" />
-          Visible to Admins only. This report includes activity recorded since
-          tracking was enabled.
+          {t(
+            'Visible to Admins only. This report includes activity recorded since tracking was enabled.',
+          )}
         </p>
       </main>
+      {showClear && (
+        <PortalModal
+          title={t('Clear all statistics?')}
+          id="clear-statistics"
+          busy={clearing}
+          onClose={() => setShowClear(false)}
+        >
+          <p className="delete-description">
+            {t(
+              'This permanently deletes all recorded activity for every person, role, and date, including records outside the current filters. This cannot be undone. New activity will continue to be recorded.',
+            )}
+          </p>
+          {clearError && (
+            <p className="admin-alert error" role="alert">
+              {t(clearError)}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button
+              className="secondary-button"
+              autoFocus
+              disabled={clearing}
+              onClick={() => setShowClear(false)}
+            >
+              {t('Cancel')}
+            </button>
+            <button
+              className="danger-button"
+              disabled={clearing}
+              onClick={clearStatistics}
+            >
+              {clearing ? t('Clearing…') : t('Clear all statistics')}
+            </button>
+          </div>
+        </PortalModal>
+      )}
     </PortalFrame>
   )
 }

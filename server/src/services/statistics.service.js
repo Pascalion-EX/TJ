@@ -10,6 +10,23 @@ function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
 }
 
+export async function clearActivityStatistics(body, query = {}) {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    body.confirmed !== true ||
+    Object.keys(body).some((key) => key !== 'confirmed') ||
+    Object.keys(query).length
+  )
+    throw badRequest(
+      'Confirm clearing all activity statistics without filters.',
+    )
+
+  const result = await Activity.deleteMany({})
+  return { deletedCount: result.deletedCount }
+}
+
 export function statisticsFilters(query, now = DateTime.now().setZone(ZONE)) {
   if (
     Object.keys(query).some(

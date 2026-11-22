@@ -17,11 +17,12 @@ import { locationState } from '../../shared/tracking.js'
 
 configureTestAuth()
 const id = () => new mongoose.Types.ObjectId()
-const [employee, other, moderator, admin] = [
+const [employee, other, moderator, admin, upperEmployee] = [
   'Employess',
   'Employess',
   'Moderator',
   'Admin',
+  'upperEmployee',
 ].map((role, i) => ({
   _id: id(),
   username: `user${i}`,
@@ -29,7 +30,7 @@ const [employee, other, moderator, admin] = [
   roles: [role],
   sessionVersion: '0',
 }))
-const users = [employee, other, moderator, admin]
+const users = [employee, other, moderator, admin, upperEmployee]
 const job = {
   _id: id(),
   title: 'Install at Cairo office',
@@ -222,6 +223,30 @@ test('tracking requires a session cookie, correct portal role and trusted origin
   )
   assert.equal((await get('live', admin)).status, 200)
 })
+test('upperEmployees can view live tracking and history without employee tracking controls', async () => {
+  const session = await start()
+  await post('location', employee, fix(session)).expect(200)
+  const live = await get('live', upperEmployee).expect(200)
+  assert.equal(
+    live.body.employees.find((p) => p.employeeId === String(employee._id))
+      .session._id,
+    session._id,
+  )
+  const history = await get(`history/${employee._id}`, upperEmployee).expect(
+    200,
+  )
+  assert.equal(history.body.sessions[0]._id, session._id)
+  const points = await get(`sessions/${session._id}`, upperEmployee).expect(200)
+  assert.equal(points.body.points.length, 1)
+  await get('current', upperEmployee).expect(403)
+  await post('start', upperEmployee, {
+    jobId: String(job._id),
+    consent: true,
+  }).expect(403)
+  await post('location', upperEmployee, fix(session)).expect(403)
+  await post('stop', upperEmployee, { sessionId: session._id }).expect(403)
+})
+
 test('explicit consent and an owned active job are required; identities cannot be injected', async () => {
   for (const body of [
     { jobId: String(job._id) },

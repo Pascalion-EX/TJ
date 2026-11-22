@@ -109,7 +109,7 @@ test('a cookie restores the session on repeated requests, and logout clears it',
 })
 
 test('every supported role can log in and restore its own session', async () => {
-  for (const role of ['Admin', 'Moderator', 'Employess']) {
+  for (const role of ['Admin', 'Moderator', 'Employess', 'upperEmployee']) {
     employee.roles = [role]
     const agent = request.agent(app)
     await agent

@@ -1,12 +1,28 @@
-import { useEffect } from 'react'
+import { t, setPageTitle } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
+import LanguageButton from '../components/LanguageButton.jsx'
+import { useEffect, useState } from 'react'
+import PortalModal from '../components/PortalModal.jsx'
 import TaskInfo from '../components/TaskInfo.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
 import TrackingControls from '../components/TrackingControls.jsx'
+import FixingCompletionForm from '../components/FixingCompletionForm.jsx'
+import InstallationCompletionForm from '../components/InstallationCompletionForm.jsx'
+import OverlookCompletionForm from '../components/OverlookCompletionForm.jsx'
+import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
 import { useEmployeeWork } from '../lib/employee-work.js'
 import './employee.css'
 import './active-job.css'
 
+const completionForms = {
+  Fixing: FixingCompletionForm,
+  Installation: InstallationCompletionForm,
+  Overlook: OverlookCompletionForm,
+}
+
 export default function ActiveJob() {
+  useLanguage()
+
   const {
     activeTask: task,
     busy,
@@ -15,76 +31,130 @@ export default function ActiveJob() {
     act,
     refresh,
   } = useEmployeeWork()
+  const [showCompletion, setShowCompletion] = useState(false)
+  const [returnStep, setReturnStep] = useState(null)
+  const CompletionForm = completionForms[task.type]
+  const requiresReport = COMPLETION_REPORT_TYPES.includes(task.type)
   useEffect(() => {
-    document.title = 'TJ | Job in progress'
+    setPageTitle('TJ | Job in progress')
   }, [])
   return (
     <div className="admin-shell role-portal active-work-shell">
       <main className="employee-workspace active-workspace">
         <header className="active-work-heading">
-          <p className="eyebrow">CURRENT JOB</p>
+          <div className="active-work-language">
+            <LanguageButton />
+          </div>
+          <p className="eyebrow">{t('CURRENT JOB')}</p>
           <TaskStatus status="in_progress" />
           <h1>{task.title}</h1>
           <p className="muted">
-            Finish, stop, or cancel this job before picking another task.
+            {t(
+              'Finish this job or return it to Waiting before picking another task.',
+            )}
           </p>
         </header>
         <TrackingControls task={task} />
         <section
           className="active-work-details"
-          aria-label="Current job details"
+          aria-label={t('Current job details')}
         >
           <TaskInfo task={task} />
         </section>
-        {(actionError || error) && (
+        {!returnStep && (actionError || error) && (
           <div className="admin-alert error" role="alert">
-            {actionError || error}
+            {t(actionError) || t(error)}
             <button
               type="button"
               className="text-button"
               disabled={busy}
               onClick={refresh}
             >
-              Refresh status
+              {t('Refresh status')}
             </button>
           </div>
         )}
         <footer
           className="active-work-actions"
-          aria-label="Job actions"
+          aria-label={t('Job actions')}
           aria-busy={busy}
         >
           {busy && (
             <p className="active-work-saving" role="status">
-              Updating job status…
+              {t('Updating job status…')}
             </p>
           )}
           <button
             type="button"
             className="primary-button"
             disabled={busy}
-            onClick={() => act(task, 'finish')}
+            onClick={() =>
+              requiresReport ? setShowCompletion(true) : act(task, 'finish')
+            }
           >
-            Job finished
+            {requiresReport ? t('Complete report') : t('Finish job')}
           </button>
           <button
             type="button"
             className="secondary-button"
             disabled={busy}
-            onClick={() => act(task, 'stop')}
+            onClick={() => setReturnStep('confirm')}
           >
-            Stop job
-          </button>
-          <button
-            type="button"
-            className="danger-button"
-            disabled={busy}
-            onClick={() => act(task, 'cancel')}
-          >
-            Cancel job
+            {t('Return job to Waiting')}
           </button>
         </footer>
       </main>
+      {returnStep && (
+        <PortalModal
+          id="return-job-dialog"
+          title={t('Return job to Waiting?')}
+          busy={busy}
+          onClose={() => setReturnStep(null)}
+        >
+          <p>
+            {t(
+              'This ends the current work session and stops location sharing. The assignment stays on your list and can be started again.',
+            )}
+          </p>
+          {busy && <p role="status">{t('Updating job status…')}</p>}
+          {returnStep === 'submitted' && actionError && (
+            <p className="admin-alert error" role="alert">
+              {t(actionError)}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => setReturnStep(null)}
+            >
+              {t('Keep working')}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => {
+                setReturnStep('submitted')
+                void act(task, 'stop')
+              }}
+            >
+              {t('Return job to Waiting')}
+            </button>
+          </div>
+        </PortalModal>
+      )}
+      {showCompletion && CompletionForm && (
+        <CompletionForm
+          key={task._id}
+          task={task}
+          busy={busy}
+          error={actionError}
+          onClose={() => setShowCompletion(false)}
+          onSubmit={(report, photos) => act(task, 'finish', { report, photos })}
+        />
+      )}
     </div>
   )
 }

@@ -1,3 +1,5 @@
+import { t } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import {
@@ -15,6 +17,8 @@ const post = (path, body) =>
   })
 
 export default function TrackingControls({ task }) {
+  useLanguage()
+
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -208,42 +212,46 @@ export default function TrackingControls({ task }) {
       aria-busy={loading || busy}
     >
       <div className="tracking-control-heading">
-        <h2 id="tracking-title">Job location</h2>
+        <h2 id="tracking-title">{t('Job location')}</h2>
         <span
           className={`tracking-badge ${listening && visible ? 'live' : 'stopped'}`}
         >
           {loading
-            ? 'Checking…'
+            ? t('Checking…')
             : listening
               ? visible
-                ? 'Sharing on'
-                : 'Paused in background'
+                ? t('Sharing on')
+                : t('Paused in background')
               : session
-                ? 'Sharing paused'
-                : 'Sharing off'}
+                ? t('Sharing paused')
+                : t('Sharing off')}
         </span>
       </div>
       <p>
-        Share your location with Admins and Moderators during this job. Location
-        history is kept for 30 days. You can stop sharing at any time.
+        {t(
+          'Share your location with Admins, Moderators, and Upper employees during this job. Location history is kept for 30 days. You can stop sharing at any time.',
+        )}
       </p>
       <p className="muted">
-        Keep this page open and your phone unlocked for updates. Location may
-        pause when the screen locks or this page is in the background.
+        {t(
+          'Keep this page open and your phone unlocked for updates. Location may pause when the screen locks or this page is in the background.',
+        )}
       </p>
       {session?.lastPoint && (
         <p>
-          Last upload:{' '}
+          {t('Last upload:')}{' '}
           <time dateTime={session.lastPoint.receivedAt}>
             {calendarTime(session.lastPoint.receivedAt).toFormat('HH:mm:ss')}
           </time>{' '}
-          · Accuracy ±{Math.round(session.lastPoint.accuracy)} m
+          {t('· Accuracy ±')}
+          {Math.round(session.lastPoint.accuracy)}
+          {t(' m')}
         </p>
       )}
-      {status && <p role="status">{status}</p>}
+      {status && <p role="status">{t(status)}</p>}
       {error && (
         <p role="alert" className="tracking-error">
-          {error}
+          {t(error)}
         </p>
       )}
       <div className="tracking-control-actions">
@@ -255,10 +263,10 @@ export default function TrackingControls({ task }) {
             onClick={start}
           >
             {busy
-              ? 'Updating…'
+              ? t('Updating…')
               : session
-                ? 'Resume sharing'
-                : 'Start location sharing'}
+                ? t('Resume sharing')
+                : t('Start location sharing')}
           </button>
         )}
         {session && (
@@ -268,7 +276,7 @@ export default function TrackingControls({ task }) {
             disabled={busy}
             onClick={stop}
           >
-            Stop sharing
+            {t('Stop sharing')}
           </button>
         )}
       </div>

@@ -1,6 +1,9 @@
+import { t, setPageTitle, formatNumber } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
+import { hasRole } from '../../../shared/roles.js'
 import {
   calendarTime,
   daySlot,
@@ -16,9 +19,12 @@ import {
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
+import TaskCompletionReport from '../components/TaskCompletionReport.jsx'
 import './calendar.css'
 
 function TaskAddress({ address }) {
+  useLanguage()
+
   const url = taskAddressUrl(address)
   if (!url) return null
   return (
@@ -27,7 +33,9 @@ function TaskAddress({ address }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Open ${address} in Maps (opens in a new tab)`}
+      aria-label={t('Open {address} in Maps (opens in a new tab)', {
+        address: address,
+      })}
     >
       <Icon name="mapPin" />
       {address}
@@ -76,12 +84,15 @@ function useAvailability(slot, revision, onError) {
 }
 
 function TimeFields({ slot, onChange, disabled = false, prefix = '' }) {
+  useLanguage()
+
   return (
     <div className="calendar-time-fields">
       <label>
-        Start time
+        {t('Start time')}
         <input
-          aria-label={`${prefix}Start time`}
+          dir="ltr"
+          aria-label={t('{prefix}Start time', { prefix: t(prefix) })}
           type="datetime-local"
           value={slot.start}
           required
@@ -90,9 +101,10 @@ function TimeFields({ slot, onChange, disabled = false, prefix = '' }) {
         />
       </label>
       <label>
-        End time
+        {t('End time')}
         <input
-          aria-label={`${prefix}End time`}
+          dir="ltr"
+          aria-label={t('{prefix}End time', { prefix: t(prefix) })}
           type="datetime-local"
           value={slot.end}
           required
@@ -105,6 +117,8 @@ function TimeFields({ slot, onChange, disabled = false, prefix = '' }) {
 }
 
 function NewEvent({ initial, onClose, onCreated, onSessionError }) {
+  useLanguage()
+
   const [slot, setSlot] = useState(initial.slot)
   const [employeeId, setEmployeeId] = useState(initial.employeeId || '')
   const [title, setTitle] = useState('')
@@ -151,48 +165,51 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   }
 
   return (
-    <PortalModal title="Create event" busy={busy} onClose={onClose}>
+    <PortalModal title={t('Create event')} busy={busy} onClose={onClose}>
       <p className="muted modal-intro">
-        Schedule a job and assign an available employee. All times are Cairo
-        time.
+        {t(
+          'Schedule a job and assign an available employee. All times are Cairo time.',
+        )}
       </p>
       <form onSubmit={submit}>
         <fieldset className="user-fields" disabled={busy}>
           <label>
-            Job title
+            {t('Job title')}
             <input
+              dir="auto"
               autoFocus
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               required
               maxLength={140}
-              placeholder="e.g. Equipment installation"
+              placeholder={t('e.g. Equipment installation')}
             />
           </label>
           <label>
-            Task type
+            {t('Task type')}
             <select
               value={type}
               onChange={(event) => setType(event.target.value)}
               required
             >
-              <option value="">Choose a task type</option>
+              <option value="">{t('Choose a task type')}</option>
               {TASK_TYPES.map((taskType) => (
                 <option key={taskType} value={taskType}>
-                  {taskType}
+                  {t(taskType)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Address
+            {t('Address')}
             <input
+              dir="auto"
               value={address}
               onChange={(event) => setAddress(event.target.value)}
               required
               maxLength={500}
               autoComplete="street-address"
-              placeholder="Street, building, area, and city"
+              placeholder={t('Street, building, area, and city')}
             />
           </label>
           {address.trim() && (
@@ -207,9 +224,9 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             prefix="Event "
           />
           <label>
-            Assigned employee
+            {t('Assigned employee')}
             <select
-              aria-label="Assigned employee"
+              aria-label={t('Assigned employee')}
               value={employeeId}
               onChange={(event) => setEmployeeId(event.target.value)}
               required
@@ -219,8 +236,8 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             >
               <option value="">
                 {availability.loading
-                  ? 'Checking availability…'
-                  : 'Choose an available employee'}
+                  ? t('Checking availability…')
+                  : t('Choose an available employee')}
               </option>
               <optgroup label="Available">
                 {availability.available.map((employee) => (
@@ -233,7 +250,8 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
                 <optgroup label="Busy">
                   {availability.busy.map(({ employee }) => (
                     <option disabled key={employee._id} value={employee._id}>
-                      {employee.publicName} — busy
+                      {employee.publicName}
+                      {t(' — busy')}
                     </option>
                   ))}
                 </optgroup>
@@ -242,8 +260,9 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
           </label>
           {!availability.loading && !availability.error && (
             <p className="field-hint">
-              {availability.available.length} available ·{' '}
-              {availability.busy.length} busy during this time
+              {availability.available.length}
+              {t(' available ·')} {availability.busy.length}
+              {t(' busy during this time')}
             </p>
           )}
           {!availability.loading &&
@@ -251,13 +270,14 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             !availability.available.length &&
             !availability.busy.length && (
               <p className="field-hint">
-                No employees yet. An Admin can create an Employee account in the
-                Admin panel.
+                {t(
+                  'No employees yet. An Admin can create an Employee account in the Admin panel.',
+                )}
               </p>
             )}
           {availability.busy.length > 0 && (
             <div className="form-conflicts">
-              <strong>Already scheduled</strong>
+              <strong>{t('Already scheduled')}</strong>
               {availability.busy.map(({ employee, events }) => (
                 <p key={employee._id}>
                   {employee.publicName}:{' '}
@@ -269,19 +289,20 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             </div>
           )}
           <label>
-            Notes (optional)
+            {t('Notes (optional)')}
             <textarea
+              dir="auto"
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={2000}
               rows={3}
-              placeholder="Details the team should know"
+              placeholder={t('Details the team should know')}
             />
           </label>
         </fieldset>
         {(error || availability.error) && (
           <p className="admin-alert error" role="alert">
-            {error || availability.error}
+            {t(error) || t(availability.error)}
           </p>
         )}
         {availability.error && (
@@ -290,7 +311,7 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             type="button"
             onClick={() => setRevision((value) => value + 1)}
           >
-            Retry availability
+            {t('Retry availability')}
           </button>
         )}
         <div className="modal-actions">
@@ -300,7 +321,7 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             disabled={busy}
             onClick={onClose}
           >
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             className="primary-button"
@@ -311,7 +332,7 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
               Boolean(availability.error)
             }
           >
-            {busy ? 'Creating…' : 'Create event'}
+            {busy ? t('Creating…') : t('Create event')}
           </button>
         </div>
       </form>
@@ -320,12 +341,20 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
 }
 
 function EventDetails({ event, onClose, onDeleted, onSessionError }) {
+  useLanguage()
+
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
   const slot = {
-    start: calendarTime(event.startAt).toFormat(INPUT_FORMAT),
-    end: calendarTime(event.endAt).toFormat(INPUT_FORMAT),
+    start: calendarTime(event.startAt).toFormat(INPUT_FORMAT, {
+      locale: 'en',
+      numberingSystem: 'latn',
+    }),
+    end: calendarTime(event.endAt).toFormat(INPUT_FORMAT, {
+      locale: 'en',
+      numberingSystem: 'latn',
+    }),
   }
   const availability = useAvailability(slot, 0, onSessionError)
   async function cancel() {
@@ -345,14 +374,14 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
     <PortalModal title={event.title} busy={busy} onClose={onClose}>
       <dl className="event-details">
         <div>
-          <dt>Status</dt>
+          <dt>{t('Status')}</dt>
           <dd>
             <TaskStatus status={event.status} />
           </dd>
         </div>
         {event.startedAt && (
           <div>
-            <dt>Work started · Cairo time</dt>
+            <dt>{t('Work started · Cairo time')}</dt>
             <dd>
               {calendarTime(event.startedAt).toFormat(
                 'cccc, d LLLL yyyy · HH:mm',
@@ -362,7 +391,7 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
         )}
         {event.finishedAt && (
           <div>
-            <dt>Work finished · Cairo time</dt>
+            <dt>{t('Work finished · Cairo time')}</dt>
             <dd>
               {calendarTime(event.finishedAt).toFormat(
                 'cccc, d LLLL yyyy · HH:mm',
@@ -372,19 +401,16 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
         )}
         {['stop', 'cancel'].includes(event.lastAction) && (
           <div>
-            <dt>Last work action</dt>
-            <dd>
-              {event.lastAction === 'stop' ? 'Stopped' : 'Cancelled'} · Ready to
-              pick again
-            </dd>
+            <dt>{t('Last work action')}</dt>
+            <dd>{t('Returned to Waiting')}</dd>
           </div>
         )}
         <div>
-          <dt>Task type</dt>
-          <dd>{event.type || 'Not recorded'}</dd>
+          <dt>{t('Task type')}</dt>
+          <dd>{t(event.type) || t('Not recorded')}</dd>
         </div>
         <div>
-          <dt>Address</dt>
+          <dt>{t('Address')}</dt>
           <dd>
             {event.address ? (
               <TaskAddress address={event.address} />
@@ -394,58 +420,62 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
           </dd>
         </div>
         <div>
-          <dt>Assigned employee</dt>
+          <dt>{t('Assigned employee')}</dt>
           <dd>
             {event.employee.publicName}
-            {event.employee.removed ? ' (account removed)' : ''}
+            {event.employee.removed ? t(' (account removed)') : ''}
           </dd>
         </div>
         <div>
-          <dt>Starts · Cairo time</dt>
+          <dt>{t('Starts · Cairo time')}</dt>
           <dd>
             {calendarTime(event.startAt).toFormat('cccc, d LLLL yyyy · HH:mm')}
           </dd>
         </div>
         <div>
-          <dt>Ends · Cairo time</dt>
+          <dt>{t('Ends · Cairo time')}</dt>
           <dd>
             {calendarTime(event.endAt).toFormat('cccc, d LLLL yyyy · HH:mm')}
           </dd>
         </div>
         {event.notes && (
           <div>
-            <dt>Notes</dt>
+            <dt>{t('Notes')}</dt>
             <dd className="event-notes">{event.notes}</dd>
           </div>
         )}
       </dl>
+      <TaskCompletionReport
+        report={event.completionReport}
+        confirmation={event.customerConfirmation}
+      />
       <div className="detail-availability">
-        <strong>Other employees available at this time</strong>
+        <strong>{t('Other employees available at this time')}</strong>
         {availability.loading ? (
-          <p role="status">Checking availability…</p>
+          <p role="status">{t('Checking availability…')}</p>
         ) : availability.error ? (
-          <p role="alert">{availability.error}</p>
+          <p role="alert">{t(availability.error)}</p>
         ) : (
           <p>
             {availability.available
               .map((employee) => employee.publicName)
-              .join(', ') || 'No other employees are available.'}
+              .join(', ') || t('No other employees are available.')}
           </p>
         )}
       </div>
       {error && (
         <p className="admin-alert error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
       {confirm && (
         <p className="cancel-question">
-          Cancel this event and free the employee’s time?
+          {t('Cancel this event and free the employee’s time?')}
         </p>
       )}
       <div className="modal-actions">
         <button className="secondary-button" disabled={busy} onClick={onClose}>
-          Close
+          {t('Close')}
         </button>
         {confirm ? (
           <button
@@ -453,7 +483,7 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
             disabled={busy || event.status === 'in_progress'}
             onClick={cancel}
           >
-            {busy ? 'Cancelling…' : 'Yes, cancel event'}
+            {busy ? t('Cancelling…') : t('Yes, cancel event')}
           </button>
         ) : (
           <button
@@ -461,7 +491,7 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
             disabled={event.status === 'in_progress'}
             onClick={() => setConfirm(true)}
           >
-            Cancel event
+            {t('Cancel event')}
           </button>
         )}
       </div>
@@ -470,10 +500,9 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
 }
 
 export default function ModeratorCalendar() {
+  useLanguage()
+
   const today = calendarTime().toISODate()
-  const [month, setMonth] = useState(() =>
-    calendarTime().startOf('month').toISODate(),
-  )
   const [selectedDay, setSelectedDay] = useState(today)
   const [monthExpanded, setMonthExpanded] = useState(false)
   const [slot, setSlot] = useState(() => daySlot(today))
@@ -483,8 +512,10 @@ export default function ModeratorCalendar() {
   const [editor, setEditor] = useState(null)
   const [details, setDetails] = useState(null)
   const [notice, setNotice] = useState('')
-  const { clearSession, signOut } = useAuth()
-  const days = monthDays(month)
+  const { session, clearSession, signOut } = useAuth()
+  const canCreate = hasRole(session.user, 'Moderator')
+  const visibleMonth = calendarTime(selectedDay).startOf('month')
+  const days = monthDays(selectedDay)
   const from = days[0].toUTC().toISO()
   const to = days[41].plus({ days: 1 }).toUTC().toISO()
   const key = `${from}:${to}:${revision}:${poll}`
@@ -494,7 +525,7 @@ export default function ModeratorCalendar() {
   const selectedEvents = events.filter((event) =>
     eventOnDay(event, selectedDay),
   )
-  const visibleMonth = calendarTime(month)
+  const createDate = slot.start ? calendarTime(slot.start) : null
   const monthCount = events.filter(
     (event) =>
       calendarTime(event.startAt) < visibleMonth.plus({ months: 1 }) &&
@@ -502,7 +533,7 @@ export default function ModeratorCalendar() {
   ).length
 
   useEffect(() => {
-    document.title = 'TJ | Moderator calendar'
+    setPageTitle('TJ | Moderator calendar')
     const refresh = () => {
       if (document.visibilityState === 'visible') setPoll((value) => value + 1)
     }
@@ -554,26 +585,27 @@ export default function ModeratorCalendar() {
     onSessionError,
   )
 
-  function selectDay(day) {
-    setMonthExpanded(false)
+  function selectDay(day, { keepMonthOpen = false } = {}) {
+    if (!keepMonthOpen) setMonthExpanded(false)
     setSelectedDay(day)
-    setMonth(calendarTime(day).startOf('month').toISODate())
     setSlot(daySlot(day))
   }
-  function showEvent(event) {
-    setSlot({
-      start: calendarTime(event.startAt).toFormat(INPUT_FORMAT),
-      end: calendarTime(event.endAt).toFormat(INPUT_FORMAT),
-    })
-    setDetails(event)
+  function changeMonth(offset) {
+    const day = visibleMonth.plus({ months: offset }).toISODate()
+    selectDay(day, { keepMonthOpen: true })
   }
   function created(event) {
     const day = calendarTime(event.startAt).toISODate()
     setSelectedDay(day)
-    setMonth(calendarTime(day).startOf('month').toISODate())
     setSlot({
-      start: calendarTime(event.startAt).toFormat(INPUT_FORMAT),
-      end: calendarTime(event.endAt).toFormat(INPUT_FORMAT),
+      start: calendarTime(event.startAt).toFormat(INPUT_FORMAT, {
+        locale: 'en',
+        numberingSystem: 'latn',
+      }),
+      end: calendarTime(event.endAt).toFormat(INPUT_FORMAT, {
+        locale: 'en',
+        numberingSystem: 'latn',
+      }),
     })
     setEditor(null)
     setRevision((value) => value + 1)
@@ -584,38 +616,49 @@ export default function ModeratorCalendar() {
     <main className="scheduler">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">MODERATOR WORKSPACE</p>
+          <p className="eyebrow">{t('MODERATOR WORKSPACE')}</p>
           <h1>
-            Team calendar<span>.</span>
+            {t('Team calendar')}
+            <span>.</span>
           </h1>
           <p className="muted">
-            Plan the work. Find the right person for the moment.
+            {t('Plan the work. Find the right person for the moment.')}
           </p>
         </div>
-        <button className="primary-button" onClick={() => setEditor({ slot })}>
-          <Icon name="plus" />
-          Create event
-        </button>
+        {canCreate && (
+          <button
+            className="primary-button"
+            onClick={() => setEditor({ slot })}
+          >
+            <Icon name="plus" />
+            {createDate?.isValid
+              ? t('Schedule job for {date}', {
+                  date: createDate.toFormat('d LLL yyyy'),
+                })
+              : t('Create event')}
+          </button>
+        )}
       </div>
       <div className="schedule-overview">
         <span>
-          <strong>{loading ? '—' : monthCount}</strong> jobs this month
+          <strong>{loading ? '—' : monthCount}</strong>
+          {t(' jobs this month')}
         </span>
         <span>
-          <strong>{loading ? '—' : selectedEvents.length}</strong> on the
-          selected day
+          <strong>{loading ? '—' : selectedEvents.length}</strong>
+          {t(' on the selected day')}
         </span>
         <span className="schedule-zone">
           <Icon name="clock" />
-          Cairo time · Africa/Cairo
+          {t('Cairo time · Africa/Cairo')}
         </span>
       </div>
       {notice && (
         <div className="admin-alert success" role="status">
-          {notice}
+          {t(notice)}
           <button
             className="icon-button"
-            aria-label="Dismiss notification"
+            aria-label={t('Dismiss notification')}
             onClick={() => setNotice('')}
           >
             <Icon name="close" />
@@ -626,26 +669,22 @@ export default function ModeratorCalendar() {
         <div className="calendar-column">
           <section
             className={`calendar-card ${monthExpanded ? 'calendar-expanded' : ''}`}
-            aria-label="Job calendar"
+            aria-label={t('Job calendar')}
           >
             <div className="calendar-toolbar">
               <div className="month-navigation">
                 <button
                   className="icon-button"
-                  aria-label="Previous month"
-                  onClick={() =>
-                    setMonth(visibleMonth.minus({ months: 1 }).toISODate())
-                  }
+                  aria-label={t('Previous month')}
+                  onClick={() => changeMonth(-1)}
                 >
                   <Icon name="chevronLeft" />
                 </button>
                 <h2>{visibleMonth.toFormat('LLLL yyyy')}</h2>
                 <button
                   className="icon-button"
-                  aria-label="Next month"
-                  onClick={() =>
-                    setMonth(visibleMonth.plus({ months: 1 }).toISODate())
-                  }
+                  aria-label={t('Next month')}
+                  onClick={() => changeMonth(1)}
                 >
                   <Icon name="chevronRight" />
                 </button>
@@ -655,7 +694,7 @@ export default function ModeratorCalendar() {
                   className="secondary-button"
                   onClick={() => selectDay(today)}
                 >
-                  Today
+                  {t('Today')}
                 </button>
                 <button
                   type="button"
@@ -664,11 +703,11 @@ export default function ModeratorCalendar() {
                   aria-controls="team-month-grid"
                   onClick={() => setMonthExpanded((value) => !value)}
                 >
-                  {monthExpanded ? 'Hide month' : 'Show month'}
+                  {monthExpanded ? t('Hide month') : t('Show month')}
                 </button>
                 <button
                   className="icon-button"
-                  aria-label="Refresh calendar"
+                  aria-label={t('Refresh calendar')}
                   onClick={() => setRevision((value) => value + 1)}
                 >
                   <Icon name="refresh" />
@@ -676,8 +715,9 @@ export default function ModeratorCalendar() {
               </div>
             </div>
             <label className="calendar-mobile-date">
-              Go to date
+              {t('Go to date')}
               <input
+                dir="ltr"
                 type="date"
                 value={selectedDay}
                 onChange={(event) => {
@@ -687,17 +727,17 @@ export default function ModeratorCalendar() {
             </label>
             {loading && (
               <p className="calendar-load" role="status">
-                Loading calendar…
+                {t('Loading calendar…')}
               </p>
             )}
             {error && (
               <div className="admin-alert error" role="alert">
-                {error}
+                {t(error)}
                 <button
                   className="text-button"
                   onClick={() => setRevision((value) => value + 1)}
                 >
-                  Try again
+                  {t('Try again')}
                 </button>
               </div>
             )}
@@ -711,7 +751,7 @@ export default function ModeratorCalendar() {
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
                   (day) => (
                     <span key={day} role="columnheader">
-                      {day}
+                      {t(day)}
                     </span>
                   ),
                 )}
@@ -732,14 +772,19 @@ export default function ModeratorCalendar() {
                       >
                         <button
                           className={`day-number ${date === today ? 'is-today' : ''}`}
-                          aria-label={`${day.toFormat('cccc, d LLLL yyyy')}, ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`}
+                          aria-label={t('{date}: {count} jobs', {
+                            date: day.toFormat('cccc, d LLLL yyyy'),
+                            count: formatNumber(jobs.length),
+                          })}
                           aria-pressed={date === selectedDay}
                           onClick={() => selectDay(date)}
                         >
-                          {day.day}
+                          {formatNumber(day.day)}
                           <span className="calendar-mobile-job-count">
                             {jobs.length
-                              ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`
+                              ? t('{count} jobs', {
+                                  count: formatNumber(jobs.length),
+                                })
                               : ''}
                           </span>
                         </button>
@@ -748,10 +793,13 @@ export default function ModeratorCalendar() {
                             <button
                               className={`calendar-job ${employeeTone(event.employee._id)}`}
                               key={event._id}
-                              aria-label={`View ${event.title}, ${event.employee.publicName}`}
+                              aria-label={t('View {title}, {publicName}', {
+                                title: event.title,
+                                publicName: event.employee.publicName,
+                              })}
                               onClick={() => {
-                                setSelectedDay(date)
-                                showEvent(event)
+                                if (date !== selectedDay) selectDay(date)
+                                setDetails(event)
                               }}
                             >
                               <span>
@@ -770,7 +818,8 @@ export default function ModeratorCalendar() {
                               className="more-jobs"
                               onClick={() => selectDay(date)}
                             >
-                              +{jobs.length - 2} more
+                              +{jobs.length - 2}
+                              {t(' more')}
                             </button>
                           )}
                         </div>
@@ -784,28 +833,28 @@ export default function ModeratorCalendar() {
           <section className="calendar-agenda" aria-labelledby="agenda-title">
             <div className="agenda-heading">
               <div>
-                <p className="eyebrow">DAY AT A GLANCE</p>
+                <p className="eyebrow">{t('DAY AT A GLANCE')}</p>
                 <h2 id="agenda-title">
                   {calendarTime(selectedDay).toFormat('cccc, d LLLL')}
                 </h2>
               </div>
               <span className="count-badge">
                 {selectedEvents.length}{' '}
-                {selectedEvents.length === 1 ? 'job' : 'jobs'}
+                {selectedEvents.length === 1 ? t('job') : t('jobs')}
               </span>
             </div>
             {loading ? (
-              <p className="agenda-empty">Loading jobs…</p>
+              <p className="agenda-empty">{t('Loading jobs…')}</p>
             ) : error ? (
               <p className="agenda-empty">
-                Jobs could not be loaded. Try refreshing the calendar.
+                {t('Jobs could not be loaded. Try refreshing the calendar.')}
               </p>
             ) : selectedEvents.length ? (
               selectedEvents.map((event) => (
                 <div className="agenda-event" key={event._id}>
                   <button
                     className="agenda-event-summary"
-                    onClick={() => showEvent(event)}
+                    onClick={() => setDetails(event)}
                   >
                     <span
                       className={`agenda-marker ${employeeTone(event.employee._id)}`}
@@ -826,13 +875,15 @@ export default function ModeratorCalendar() {
             ) : (
               <div className="agenda-empty">
                 <Icon name="calendar" />
-                <p>No jobs scheduled for this day.</p>
-                <button
-                  className="text-button"
-                  onClick={() => setEditor({ slot: daySlot(selectedDay) })}
-                >
-                  Create the first event →
-                </button>
+                <p>{t('No jobs scheduled for this day.')}</p>
+                {canCreate && (
+                  <button
+                    className="text-button"
+                    onClick={() => setEditor({ slot: daySlot(selectedDay) })}
+                  >
+                    {t('Create the first event →')}
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -846,33 +897,36 @@ export default function ModeratorCalendar() {
               <Icon name="users" />
             </span>
             <div>
-              <h2 id="availability-title">Team availability</h2>
-              <p className="muted">Find someone for this time.</p>
+              <h2 id="availability-title">{t('Team availability')}</h2>
+              <p className="muted">{t('Find someone for this time.')}</p>
             </div>
           </div>
           <TimeFields slot={slot} onChange={setSlot} prefix="Availability " />
           <p className="availability-rule">
-            Availability is based on scheduled jobs. All times are Cairo time.
+            {t(
+              'Availability is based on scheduled jobs. All times are Cairo time.',
+            )}
           </p>
           {availability.loading ? (
             <p className="availability-loading" role="status">
-              Checking employees…
+              {t('Checking employees…')}
             </p>
           ) : availability.error ? (
             <div className="admin-alert error" role="alert">
-              {availability.error}
+              {t(availability.error)}
               <button
                 className="text-button"
                 onClick={() => setRevision((value) => value + 1)}
               >
-                Retry
+                {t('Retry')}
               </button>
             </div>
           ) : (
             <>
               <div className="availability-section-label">
                 <span className="status-dot" />
-                Available<span>{availability.available.length}</span>
+                {t('Available')}
+                <span>{availability.available.length}</span>
               </div>
               {availability.available.length ? (
                 availability.available.map((employee) => (
@@ -882,28 +936,33 @@ export default function ModeratorCalendar() {
                     </span>
                     <div>
                       <strong>{employee.publicName}</strong>
-                      <span>Free for the full time slot</span>
+                      <span>{t('Free for the full time slot')}</span>
                     </div>
-                    <button
-                      className="text-button assign-button"
-                      onClick={() =>
-                        setEditor({ slot, employeeId: employee._id })
-                      }
-                      aria-label={`Assign ${employee.publicName}`}
-                    >
-                      Assign
-                      <Icon name="plus" />
-                    </button>
+                    {canCreate && (
+                      <button
+                        className="text-button assign-button"
+                        onClick={() =>
+                          setEditor({ slot, employeeId: employee._id })
+                        }
+                        aria-label={t('Assign {publicName}', {
+                          publicName: employee.publicName,
+                        })}
+                      >
+                        {t('Assign')}
+                        <Icon name="plus" />
+                      </button>
+                    )}
                   </div>
                 ))
               ) : (
                 <p className="availability-empty">
-                  No employees available for this time.
+                  {t('No employees available for this time.')}
                 </p>
               )}
               <div className="availability-section-label busy-label">
                 <span className="status-dot" />
-                Already on a job<span>{availability.busy.length}</span>
+                {t('Already on a job')}
+                <span>{availability.busy.length}</span>
               </div>
               {availability.busy.length ? (
                 availability.busy.map(({ employee, events }) => (
@@ -914,14 +973,14 @@ export default function ModeratorCalendar() {
                       </span>
                       <div>
                         <strong>{employee.publicName}</strong>
-                        <span>Busy during this time</span>
+                        <span>{t('Busy during this time')}</span>
                       </div>
-                      <span className="busy-tag">Busy</span>
+                      <span className="busy-tag">{t('Busy')}</span>
                     </div>
                     <div className="busy-jobs">
                       {events.map((event) => (
                         <div key={event._id}>
-                          <button onClick={() => showEvent(event)}>
+                          <button onClick={() => setDetails(event)}>
                             <strong>{event.title}</strong>
                             <TaskStatus status={event.status} />
                             <span>
@@ -936,18 +995,20 @@ export default function ModeratorCalendar() {
                   </div>
                 ))
               ) : (
-                <p className="availability-empty">No overlapping jobs.</p>
+                <p className="availability-empty">
+                  {t('No overlapping jobs.')}
+                </p>
               )}
               {!availability.available.length && !availability.busy.length && (
                 <p className="availability-rule">
-                  An Admin can add Employee accounts in the Admin panel.
+                  {t('An Admin can add Employee accounts in the Admin panel.')}
                 </p>
               )}
             </>
           )}
         </aside>
       </div>
-      {editor && (
+      {canCreate && editor && (
         <NewEvent
           initial={editor}
           onClose={() => setEditor(null)}

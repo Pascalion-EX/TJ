@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { getLocale } from './language.js'
 
 export { TASK_TYPES } from '../../../shared/tasks.js'
 
@@ -18,14 +19,19 @@ export function calendarTime(value) {
     value
       ? DateTime.fromISO(value, { zone: CALENDAR_ZONE })
       : DateTime.now().setZone(CALENDAR_ZONE)
-  ).setLocale('en')
+  ).setLocale(getLocale())
 }
 
 export function daySlot(day) {
   const start = calendarTime(day).startOf('day').set({ hour: 9 })
   return {
-    start: start.toFormat(INPUT_FORMAT),
-    end: start.plus({ hours: 1 }).toFormat(INPUT_FORMAT),
+    start: start.toFormat(INPUT_FORMAT, {
+      locale: 'en',
+      numberingSystem: 'latn',
+    }),
+    end: start
+      .plus({ hours: 1 })
+      .toFormat(INPUT_FORMAT, { locale: 'en', numberingSystem: 'latn' }),
   }
 }
 
@@ -37,8 +43,10 @@ export function slotRange(slot) {
     !slot.end ||
     !start.isValid ||
     !end.isValid ||
-    start.toFormat(INPUT_FORMAT) !== slot.start ||
-    end.toFormat(INPUT_FORMAT) !== slot.end
+    start.toFormat(INPUT_FORMAT, { locale: 'en', numberingSystem: 'latn' }) !==
+      slot.start ||
+    end.toFormat(INPUT_FORMAT, { locale: 'en', numberingSystem: 'latn' }) !==
+      slot.end
   )
     throw new Error('Choose valid start and end times in Cairo time.')
   if (end <= start)

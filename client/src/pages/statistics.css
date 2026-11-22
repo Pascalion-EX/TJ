@@ -4,6 +4,11 @@
 .statistics-content .page-heading h1 {
   font-size: clamp(26px, 3vw, 36px);
 }
+.statistics-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .statistics-filters {
   padding: 22px 24px;
   margin-bottom: 26px;
@@ -41,7 +46,7 @@
   font-size: 11px;
 }
 .statistics-periods > span {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .statistics-content .statistics-summary {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -271,5 +276,13 @@
   .statistics-content .page-heading {
     flex-wrap: wrap;
     gap: 16px;
+  }
+  .statistics-heading-actions {
+    width: 100%;
+  }
+  .statistics-heading-actions > button {
+    flex: 1;
+    justify-content: center;
+    white-space: normal;
   }
 }

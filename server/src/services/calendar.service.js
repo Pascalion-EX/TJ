@@ -1,8 +1,14 @@
 import mongoose from 'mongoose'
+import { randomBytes } from 'node:crypto'
 import { DateTime } from 'luxon'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
 import { TASK_ACTIONS, TASK_TYPES } from '../../../shared/tasks.js'
+import { validateFixingReport } from './fixing-report.service.js'
+import { validateInstallationReport } from './installation-report.service.js'
+import { validateOverlookReport } from './overlook-report.service.js'
+import { saveTaskPhotos, removeTaskPhotos } from './task-photo.service.js'
+import TaskPhoto from '../models/task-photo.model.js'
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
@@ -59,6 +65,8 @@ function eventDetails(event, employee) {
     version: event.version || 0,
     startedAt: event.startedAt || null,
     finishedAt: event.finishedAt || null,
+    completionReport: event.completionReport || null,
+    customerConfirmation: event.customerConfirmation || null,
     statusChangedAt: event.statusChangedAt || null,
     lastAction: event.lastAction || '',
     startAt: event.startAt,
@@ -285,16 +293,19 @@ export async function deleteCalendarEvent(id) {
         { status: 409 },
       )
   }
+  if (result.modifiedCount === 1) await TaskPhoto.deleteMany({ taskId: id })
   return result.modifiedCount === 1
 }
 
-export async function performTaskAction(id, body, employee) {
+export async function performTaskAction(id, body, employee, files = {}) {
   if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid task ID.')
   if (
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
-    Object.keys(body).some((key) => !['action', 'version'].includes(key)) ||
+    Object.keys(body).some(
+      (key) => !['action', 'version', 'report'].includes(key),
+    ) ||
     !TASK_ACTIONS.includes(body.action) ||
     !Number.isSafeInteger(body.version) ||
     body.version < 0
@@ -302,6 +313,48 @@ export async function performTaskAction(id, body, employee) {
     throw badRequest('Provide a valid action and the current task version.')
 
   const { action, version } = body
+  const hasFiles = Object.values(files).some((items) => items.length)
+  if (action !== 'finish' && (Object.hasOwn(body, 'report') || hasFiles))
+    throw badRequest(
+      'Completion reports and photos can only be submitted when finishing a job.',
+    )
+  let completionReport = null
+  if (action === 'finish') {
+    const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
+      .select('events')
+      .lean()
+    const task = schedule?.events.find((event) => event._id.equals(id))
+    if (!task)
+      throw Object.assign(new Error('Task not found.'), { status: 404 })
+    if (task.status !== 'in_progress' || (task.version || 0) !== version)
+      throw Object.assign(
+        new Error(
+          'This job is no longer the active work session. Refresh your tasks.',
+        ),
+        { status: 409 },
+      )
+    if (task.type === 'Fixing')
+      completionReport = {
+        ...validateFixingReport(body.report),
+        type: 'Fixing',
+      }
+    else if (task.type === 'Installation') {
+      if (hasFiles)
+        throw badRequest('Installation reports contain text fields only.')
+      completionReport = {
+        ...validateInstallationReport(body.report),
+        type: 'Installation',
+      }
+    } else if (task.type === 'Overlook') {
+      if (hasFiles)
+        throw badRequest('Overlook reports contain text fields only.')
+      completionReport = {
+        ...validateOverlookReport(body.report),
+        type: 'Overlook',
+      }
+    } else if (Object.hasOwn(body, 'report') || hasFiles)
+      throw badRequest('This task type does not use a completion report.')
+  }
   const now = new Date()
   const nextStatus =
     action === 'start'
@@ -331,16 +384,41 @@ export async function performTaskAction(id, body, employee) {
   }
   if (action === 'start') fields['events.$[task].startedAt'] = now
   else if (action !== 'finish') fields['events.$[task].startedAt'] = null
-  const result = await EmployeeSchedule.updateOne(
-    filter,
-    {
-      $set: fields,
-      $inc: { 'events.$[task].version': 1 },
-    },
-    { arrayFilters: [{ 'task._id': id }], runValidators: true },
-  )
+  let photos = []
+  let result
+  try {
+    if (completionReport) {
+      photos = await saveTaskPhotos(files, employee._id, id)
+      fields['events.$[task].completionReport'] = {
+        ...completionReport,
+        photos,
+        submittedAt: now,
+      }
+      fields['events.$[task].customerReviewKey'] =
+        randomBytes(32).toString('base64url')
+      fields['events.$[task].customerConfirmation'] = {
+        confirmedAt: null,
+        rating: null,
+        arrivalRating: null,
+        efficiencyRating: null,
+        priceFairness: null,
+      }
+    }
+    result = await EmployeeSchedule.updateOne(
+      filter,
+      {
+        $set: fields,
+        $inc: { 'events.$[task].version': 1 },
+      },
+      { arrayFilters: [{ 'task._id': id }], runValidators: true },
+    )
+  } catch (error) {
+    await removeTaskPhotos(photos.map((photo) => photo.photoId))
+    throw error
+  }
 
   if (result.matchedCount !== 1) {
+    await removeTaskPhotos(photos.map((photo) => photo.photoId))
     const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
       .select('events._id')
       .lean()

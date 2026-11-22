@@ -19,11 +19,11 @@
 .schedule-overview strong {
   color: #344837;
   font-size: 18px;
-  margin-right: 7px;
+  margin-inline-end: 7px;
   font-weight: 600;
 }
 .schedule-zone {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -96,14 +96,14 @@
 }
 .calendar-day {
   min-height: 108px;
-  border-right: 1px solid #edf0e9;
+  border-inline-end: 1px solid #edf0e9;
   border-bottom: 1px solid #edf0e9;
   padding: 8px 5px;
   min-width: 0;
   transition: background 0.15s;
 }
 .calendar-day:last-child {
-  border-right: 0;
+  border-inline-end: 0;
 }
 .calendar-week:last-child .calendar-day {
   border-bottom: 0;
@@ -151,10 +151,10 @@
   min-width: 0;
   overflow: hidden;
   padding: 5px 6px;
-  text-align: left;
+  text-align: start;
   font-size: 9px;
   border: 0;
-  border-left: 2px solid var(--person-color);
+  border-inline-start: 2px solid var(--person-color);
   border-radius: 3px;
   background: var(--person-bg);
   color: var(--person-color);
@@ -200,7 +200,7 @@
   color: #879672;
   background: transparent;
   border: 0;
-  text-align: left;
+  text-align: start;
   padding: 1px 5px;
 }
 .calendar-load {
@@ -262,12 +262,12 @@
   gap: 14px;
   padding: 0;
   width: 100%;
-  text-align: left;
+  text-align: start;
   border: 0;
   background: transparent;
 }
 .agenda-event > .task-address {
-  margin-left: 18px;
+  margin-inline-start: 18px;
   width: fit-content;
 }
 .agenda-event:hover {
@@ -404,7 +404,7 @@
   border-top: 1px solid #edf0e6;
 }
 .availability-section-label > span:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 10px;
   border-radius: 4px;
   background: #f0f4e7;
@@ -469,16 +469,16 @@
   border-radius: 4px;
 }
 .busy-jobs {
-  border-left: 1px solid #e6decd;
+  border-inline-start: 1px solid #e6decd;
   margin: 2px 0 10px 15px;
-  padding-left: 25px;
+  padding-inline-start: 25px;
   display: grid;
   gap: 11px;
 }
 .busy-jobs button {
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: start;
   padding: 0;
   display: grid;
   gap: 4px;
@@ -676,7 +676,7 @@
   .day-number {
     width: 24px;
     height: 24px;
-    margin-left: 1px;
+    margin-inline-start: 1px;
     font-size: 10px;
   }
   .calendar-job {

@@ -3,6 +3,10 @@ import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { EmployeeWorkContext } from '../lib/employee-work.js'
 import { navigate, usePathname } from '../lib/navigation.js'
+import {
+  customerHandoffTaskId,
+  customerReviewTaskId,
+} from '../lib/customer-review.js'
 
 export default function EmployeeWorkProvider({ children }) {
   const { session, clearSession, signOut } = useAuth()
@@ -10,8 +14,10 @@ export default function EmployeeWorkProvider({ children }) {
   const user = session?.user
   const enabled = Boolean(
     user &&
+    !customerReviewTaskId(path) &&
     (user.roles[0] === 'Employess' ||
-      (user.roles[0] === 'Admin' && path === '/employee')),
+      (user.roles[0] === 'Admin' &&
+        (path === '/employee' || customerHandoffTaskId(path)))),
   )
   const userId = enabled ? user._id : ''
   const currentUser = useRef(userId)
@@ -75,21 +81,39 @@ export default function EmployeeWorkProvider({ children }) {
     }
   }, [userId, refresh])
 
-  async function act(task, action) {
+  async function act(task, action, completion) {
     if (busyRef.current) return
     busyRef.current = true
     loadController.current?.abort()
     setBusy(true)
     setActionError('')
     try {
+      let request
+      if (completion) {
+        const data = new FormData()
+        data.append('action', action)
+        data.append('version', String(task.version || 0))
+        data.append('report', JSON.stringify(completion.report))
+        for (const stage of ['before', 'after'])
+          for (const photo of completion.photos?.[stage] || [])
+            data.append(`${stage}Photos`, photo)
+        request = { body: data }
+      } else {
+        request = {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, version: task.version || 0 }),
+        }
+      }
       const { tasks } = await api(`/employee/tasks/${task._id}/action`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, version: task.version || 0 }),
+        ...request,
       })
       if (currentUser.current !== userId) return
       setSnapshot({ userId, revision, tasks, error: '' })
-      navigate('/employee', { replace: true })
+      navigate(
+        completion ? `/employee/confirmation/${task._id}` : '/employee',
+        { replace: true },
+      )
     } catch (error) {
       if (currentUser.current !== userId) return
       sessionError(error)

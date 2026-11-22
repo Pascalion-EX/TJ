@@ -12,16 +12,18 @@ import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
 
-const accounts = ['Admin', 'Moderator', 'Employess'].map((role) => ({
-  _id: new mongoose.Types.ObjectId(),
-  publicName: `${role} name`,
-  username: role.toLowerCase(),
-  roles: [role],
-  sessionVersion: '0',
-  password: 'never-store-this-password',
-}))
-const [admin, moderator, employee] = accounts
-let app, trackedApp, entries, pipeline, facet
+const accounts = ['Admin', 'Moderator', 'Employess', 'upperEmployee'].map(
+  (role) => ({
+    _id: new mongoose.Types.ObjectId(),
+    publicName: `${role} name`,
+    username: role.toLowerCase(),
+    roles: [role],
+    sessionVersion: '0',
+    password: 'never-store-this-password',
+  }),
+)
+const [admin, moderator, employee, upperEmployee] = accounts
+let app, trackedApp, entries, pipeline, facet, deletionFilters
 
 before(async () => {
   app = (await import('../src/app.js')).default
@@ -29,6 +31,7 @@ before(async () => {
 
 beforeEach((t) => {
   entries = []
+  deletionFilters = []
   pipeline = null
   facet = {
     summary: [],
@@ -52,6 +55,12 @@ beforeEach((t) => {
     pipeline = stages
     return [facet]
   })
+  t.mock.method(Activity.collection, 'deleteMany', async (filter) => {
+    deletionFilters.push(filter)
+    const deletedCount = facet.summary[0]?.totalActions || 0
+    for (const key of Object.keys(facet)) facet[key] = []
+    return { acknowledged: true, deletedCount }
+  })
   trackedApp = express()
   trackedApp.use(trackActivity(async (entry) => entries.push(entry)))
   trackedApp.use(app)
@@ -63,7 +72,7 @@ test('statistics require an existing Admin session, including direct API request
     .get('/api/admin/statistics')
     .set('Cookie', 'tj_session=invalid')
     .expect(401)
-  for (const user of [moderator, employee]) {
+  for (const user of [moderator, employee, upperEmployee]) {
     await request(app)
       .get('/api/admin/statistics')
       .set('Cookie', sessionCookie(user))
@@ -91,6 +100,167 @@ test('statistics permissions follow stored roles after an Admin is demoted', asy
     .set('Cookie', sessionCookie(admin))
     .expect(403)
   assert.equal(pipeline, null)
+})
+
+test('clearing statistics requires an existing Admin and rejects forged roles and untrusted origins', async (t) => {
+  const clear = (user) => {
+    const operation = request(app).delete('/api/admin/statistics')
+    if (user) operation.set('Cookie', sessionCookie(user))
+    return operation.send({ confirmed: true })
+  }
+  await clear().expect(401)
+  await request(app)
+    .delete('/api/admin/statistics')
+    .set('Cookie', 'tj_session=invalid')
+    .send({ confirmed: true })
+    .expect(401)
+  for (const user of [moderator, employee, upperEmployee])
+    await clear(user).set('X-User-Role', 'Admin').expect(403)
+  await clear(admin).set('Origin', 'https://untrusted.example').expect(403)
+  t.mock.method(User.collection, 'findOne', async () => ({
+    ...admin,
+    roles: ['Moderator'],
+  }))
+  await clear(admin).expect(403)
+  assert.deepEqual(deletionFilters, [])
+})
+
+test('clearing statistics requires explicit confirmation and rejects body or query filters', async () => {
+  for (const body of [
+    undefined,
+    {},
+    [],
+    { confirmed: false },
+    { confirmed: 'true' },
+    { confirmed: 1 },
+    { confirmed: true, role: 'Admin' },
+    { confirmed: true, from: '2026-01-01' },
+  ]) {
+    const operation = request(app)
+      .delete('/api/admin/statistics')
+      .set('Cookie', sessionCookie(admin))
+    if (body !== undefined) operation.send(body)
+    await operation.expect(400)
+  }
+  for (const query of [
+    { role: 'Admin' },
+    { from: '2026-01-01' },
+    { userId: employee._id.toString() },
+    { page: '2' },
+  ])
+    await request(app)
+      .delete('/api/admin/statistics')
+      .set('Cookie', sessionCookie(admin))
+      .query(query)
+      .send({ confirmed: true })
+      .expect(400)
+  assert.deepEqual(deletionFilters, [])
+})
+
+test('Admins can clear all activity and read zero totals, empty history and a fresh page', async () => {
+  facet.summary = [
+    {
+      totalActions: 37,
+      activePeople: 3,
+      signIns: 5,
+      eventsCreated: 2,
+      eventsCancelled: 1,
+    },
+  ]
+  const before = await request(app)
+    .get('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .expect(200)
+  assert.equal(before.body.summary.totalActions, 37)
+  const cleared = await request(trackedApp)
+    .delete('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .send({ confirmed: true })
+    .expect(200)
+  assert.deepEqual(cleared.body, { deletedCount: 37 })
+  assert.equal(cleared.headers['cache-control'], 'no-store')
+  assert.deepEqual(deletionFilters, [{}])
+  const after = await request(trackedApp)
+    .get('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .expect(200)
+  assert.deepEqual(after.body.summary, {
+    totalActions: 0,
+    activePeople: 0,
+    signIns: 0,
+    eventsCreated: 0,
+    eventsCancelled: 0,
+  })
+  assert.deepEqual(after.body.recent, [])
+  assert.deepEqual(after.body.people, [])
+  assert.equal(
+    after.body.daily.every((day) => day.count === 0),
+    true,
+  )
+  assert.deepEqual(after.body.pagination, {
+    page: 1,
+    pageSize: 20,
+    total: 0,
+    pages: 1,
+  })
+  assert.deepEqual(entries, [])
+})
+
+test('clearing an empty statistics collection can be repeated safely', async () => {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await request(app)
+      .delete('/api/admin/statistics')
+      .set('Cookie', sessionCookie(admin))
+      .send({ confirmed: true })
+      .expect(200)
+    assert.deepEqual(response.body, { deletedCount: 0 })
+  }
+  assert.deepEqual(deletionFilters, [{}, {}])
+})
+
+test('clearing statistics leaves new activity recording enabled', async () => {
+  await request(trackedApp)
+    .delete('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .send({ confirmed: true })
+    .expect(200)
+  await request(trackedApp)
+    .get('/api/employee/me')
+    .set('Cookie', sessionCookie(employee))
+    .expect(200)
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].action, 'portal.viewed')
+  assert.equal(entries[0].actorRole, 'Employess')
+})
+
+test('a failed statistics deletion returns an actionable error', async (t) => {
+  t.mock.method(Activity.collection, 'deleteMany', async () => {
+    throw new Error('Database disconnected')
+  })
+  const response = await request(app)
+    .delete('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .send({ confirmed: true })
+    .expect(503)
+  assert.match(response.body.message, /working MongoDB connection/)
+  assert.deepEqual(deletionFilters, [])
+})
+
+test('upperEmployee activity is included in statistics and supports role filtering', async () => {
+  const response = await request(app)
+    .get('/api/admin/statistics')
+    .set('Cookie', sessionCookie(admin))
+    .query({ role: 'upperEmployee' })
+    .expect(200)
+  assert.equal(pipeline[0].$match.actorRole, 'upperEmployee')
+  assert.deepEqual(
+    response.body.byRole.find((item) => item.role === 'upperEmployee'),
+    {
+      role: 'upperEmployee',
+      count: 0,
+      activePeople: 0,
+    },
+  )
 })
 
 test('date, role, and person filters apply before every aggregation and pagination', async () => {
@@ -230,10 +400,11 @@ test('database outages return an actionable statistics error', async (t) => {
   assert.match(response.body.message, /working MongoDB connection/)
 })
 
-test('Employee and Moderator portal visits record server-verified identities and roles', async () => {
+test('portal visits record server-verified identities and roles', async () => {
   for (const [user, path] of [
     [employee, '/api/employee/me'],
     [moderator, '/api/mod/me'],
+    [upperEmployee, '/api/mod/me'],
   ]) {
     await request(trackedApp)
       .get(path)
@@ -247,6 +418,7 @@ test('Employee and Moderator portal visits record server-verified identities and
     [
       ['Employess', 'portal.viewed', 'Employee portal'],
       ['Moderator', 'portal.viewed', 'Moderator portal'],
+      ['upperEmployee', 'portal.viewed', 'Moderator portal'],
     ],
   )
   assert.equal(entries[0].actorUsername, employee.username)

@@ -3,30 +3,44 @@ import { before, beforeEach, test } from 'node:test'
 import mongoose from 'mongoose'
 import request from 'supertest'
 import express from 'express'
+import sharp from 'sharp'
 import { trackActivity } from '../src/middleware/activity.middleware.js'
 import User from '../src/models/user.model.js'
 import EmployeeSchedule from '../src/models/employee-schedule.model.js'
+import TaskPhoto from '../src/models/task-photo.model.js'
 import { TrackingSession } from '../src/models/tracking.model.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
-const users = ['Admin', 'Moderator', 'Employess', 'Employess', 'Employess'].map(
-  (role, index) => ({
-    _id: new mongoose.Types.ObjectId(),
-    username: `user-${index}`,
-    publicName: ['Admin', 'Moderator', 'Alice', 'Bob', 'Cara'][index],
-    roles: [role],
-  }),
-)
-const [admin, moderator, alice, bob] = users
+const users = [
+  'Admin',
+  'Moderator',
+  'Employess',
+  'Employess',
+  'Employess',
+  'upperEmployee',
+].map((role, index) => ({
+  _id: new mongoose.Types.ObjectId(),
+  username: `user-${index}`,
+  publicName: ['Admin', 'Moderator', 'Alice', 'Bob', 'Cara', 'Upper employee'][
+    index
+  ],
+  roles: [role],
+}))
+const [admin, moderator, alice, bob, , upperEmployee] = users
 const startAt = '2026-10-27T09:00:00.000Z'
 const endAt = '2026-10-27T10:00:00.000Z'
-let app, schedules, activityEntries
+let app, schedules, activityEntries, photoRecords, photoBytes
 
 before(async () => {
   app = express()
   app.use(trackActivity(async (entry) => activityEntries.push(entry)))
   app.use((await import('../src/app.js')).default)
+  photoBytes = await sharp({
+    create: { width: 4, height: 3, channels: 3, background: '#acf' },
+  })
+    .png()
+    .toBuffer()
 })
 
 beforeEach((t) => {
@@ -35,6 +49,30 @@ beforeEach((t) => {
   }))
   activityEntries = []
   schedules = new Map()
+  photoRecords = new Map()
+  t.mock.method(TaskPhoto.collection, 'insertOne', async (document) => {
+    photoRecords.set(String(document._id), document)
+    return { acknowledged: true, insertedId: document._id }
+  })
+  t.mock.method(
+    TaskPhoto.collection,
+    'findOne',
+    async (filter) => photoRecords.get(String(filter._id)) || null,
+  )
+  t.mock.method(TaskPhoto.collection, 'deleteMany', async (filter) => {
+    let deletedCount = 0
+    for (const [id, photo] of photoRecords) {
+      if (
+        filter.taskId
+          ? String(filter.taskId) === String(photo.taskId)
+          : filter._id.$in.some((item) => String(item) === id)
+      ) {
+        photoRecords.delete(id)
+        deletedCount++
+      }
+    }
+    return { acknowledged: true, deletedCount }
+  })
   t.mock.method(
     User.collection,
     'findOne',
@@ -59,7 +97,21 @@ beforeEach((t) => {
   t.mock.method(EmployeeSchedule.collection, 'findOne', async (filter) => {
     if (filter.employee) {
       assert.ok(mongoose.isObjectIdOrHexString(filter.employee))
-      return schedules.get(filter.employee.toString()) || null
+      const schedule = schedules.get(filter.employee.toString())
+      if (filter.events) {
+        const match = filter.events.$elemMatch
+        if (
+          !schedule?.events.some(
+            (event) =>
+              event._id.equals(match._id) &&
+              event.completionReport?.photos.some((photo) =>
+                photo.photoId.equals(match['completionReport.photos.photoId']),
+              ),
+          )
+        )
+          return null
+      }
+      return schedule || null
     }
     const match = filter.events.$elemMatch
     return (
@@ -139,6 +191,32 @@ beforeEach((t) => {
         event.version = (event.version || 0) + 1
         return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
       }
+      if (!update.$pull) {
+        const schedule = schedules.get(String(filter.employee))
+        const match = filter.events.$elemMatch
+        const event = schedule?.events.find(
+          (item) =>
+            item._id.equals(match._id) &&
+            item.status === match.status &&
+            (!Object.hasOwn(match, 'customerReviewKey') ||
+              (match.customerReviewKey == null
+                ? item.customerReviewKey == null
+                : item.customerReviewKey === match.customerReviewKey)) &&
+            (!Object.hasOwn(match, 'completionReport.type') ||
+              item.completionReport?.type === match['completionReport.type']) &&
+            (!Object.hasOwn(match, 'customerConfirmation.confirmedAt') ||
+              item.customerConfirmation?.confirmedAt == null),
+        )
+        if (!event)
+          return { acknowledged: true, matchedCount: 0, modifiedCount: 0 }
+        assert.equal(
+          String(options.arrayFilters[0]['task._id']),
+          String(event._id),
+        )
+        for (const [path, value] of Object.entries(update.$set))
+          if (path.startsWith('events.')) event[path.split('.').at(-1)] = value
+        return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
+      }
       const match = filter.events.$elemMatch
       const schedule = [...schedules.values()].find((schedule) =>
         schedule.events.some(
@@ -190,8 +268,8 @@ function employeeTasks(user = alice) {
     .set('Cookie', sessionCookie(user))
 }
 
-test('only Moderators and Admins can access calendar endpoints', async () => {
-  for (const user of [moderator, admin]) {
+test('Moderators, upperEmployees, and Admins can read calendar endpoints', async () => {
+  for (const user of [moderator, upperEmployee, admin]) {
     await availability(startAt, endAt, user).expect(200)
     await request(app)
       .get('/api/mod/events')
@@ -214,6 +292,57 @@ test('only Moderators and Admins can access calendar endpoints', async () => {
     .get('/api/mod/availability')
     .query({ startAt, endAt })
     .expect(401)
+})
+
+test('upperEmployees can inspect scheduled tasks and availability but cannot create tasks', async (t) => {
+  const {
+    body: { event },
+  } = await eventRequest().expect(201)
+  const response = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(upperEmployee))
+    .expect(200)
+  assert.equal(response.body.events[0]._id, event._id)
+  const slots = await availability(startAt, endAt, upperEmployee).expect(200)
+  assert.equal(slots.body.busy[0].employee._id, String(alice._id))
+
+  const write = t.mock.method(EmployeeSchedule.collection, 'updateOne', () =>
+    assert.fail('upperEmployees must not create tasks'),
+  )
+  await eventRequest({}, upperEmployee)
+    .set('X-User-Role', 'Moderator')
+    .query({ role: 'Moderator' })
+    .expect(403)
+  assert.equal(write.mock.callCount(), 0)
+  assert.equal(schedules.get(String(alice._id)).events.length, 1)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'event.created').length,
+    1,
+  )
+})
+
+test('changing a Moderator to upperEmployee immediately removes task creation access', async (t) => {
+  const cookie = sessionCookie(moderator)
+  const originalRoles = moderator.roles
+  t.after(() => {
+    moderator.roles = originalRoles
+  })
+  moderator.roles = ['upperEmployee']
+  await request(app).get('/api/mod/me').set('Cookie', cookie).expect(200)
+  await eventRequest({}, moderator).set('Cookie', cookie).expect(403)
+  assert.equal(schedules.size, 0)
+  moderator.roles = ['Moderator']
+  await eventRequest({}, moderator).set('Cookie', cookie).expect(201)
+})
+
+test('upperEmployees retain moderator permission to cancel scheduled tasks', async () => {
+  const response = await eventRequest().expect(201)
+  await request(app)
+    .delete(`/api/mod/events/${response.body.event._id}`)
+    .set('Cookie', sessionCookie(upperEmployee))
+    .expect(204)
+  assert.equal(schedules.get(String(alice._id)).events.length, 0)
 })
 
 test('a job stores its type, address, employee, times, notes, and author', async () => {
@@ -535,7 +664,9 @@ test('employees receive only their own assigned tasks with full job details in s
       '_id',
       'address',
       'assignedBy',
+      'completionReport',
       'createdAt',
+      'customerConfirmation',
       'employee',
       'endAt',
       'finishedAt',
@@ -681,8 +812,792 @@ test('starting a waiting job persists its state and exposes it to both portals',
   assert.equal(activity.subjectName, created.title)
 })
 
+function fixingReport() {
+  return {
+    customerName: 'Customer Name',
+    address: 'Corrected customer address, Cairo',
+    deviceType: 'Air conditioner',
+    horsepower: '1.5 HP',
+    model: 'AC-100',
+    parts: [{ name: 'Capacitor', price: '125.50' }],
+    amountPaid: '250.00',
+    deviceStatus: 'Working normally after testing.',
+    notes: 'Filter cleaned.',
+  }
+}
+
+async function activeFixing() {
+  const task = (await eventRequest({ type: 'Fixing' }).expect(201)).body.event
+  await jobAction(task._id, 'start').expect(200)
+  return task
+}
+
+function finishFixing(task, report = fixingReport(), user = alice) {
+  return request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(user))
+    .field('action', 'finish')
+    .field('version', '1')
+    .field('report', JSON.stringify(report))
+}
+
+function installationReport() {
+  return {
+    space: ' Living room ',
+    brand: 'Installation brand',
+    model: 'AC-200',
+    installationPlace: 'Wall above the living room window',
+    deviceStatus: 'Cooling normally. Installation tested.',
+    customerNotes: 'Please explain how to clean the filter.',
+  }
+}
+
+async function activeInstallation() {
+  const task = (await eventRequest({ type: 'Installation' }).expect(201)).body
+    .event
+  await jobAction(task._id, 'start').expect(200)
+  return task
+}
+
+function finishInstallation(task, report = installationReport(), user = alice) {
+  return request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(user))
+    .field('action', 'finish')
+    .field('version', '1')
+    .field('report', JSON.stringify(report))
+}
+
+test('Installation jobs stay in progress until all six text fields are valid', async () => {
+  const task = await activeInstallation()
+  await jobAction(task._id, 'finish', 1).expect(400)
+  for (const key of Object.keys(installationReport()))
+    await finishInstallation(task, {
+      ...installationReport(),
+      [key]: '',
+    }).expect(400)
+  await finishInstallation(task, fixingReport()).expect(400)
+  await finishInstallation(task)
+    .attach('beforePhotos', photoBytes, 'before.png')
+    .expect(400)
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.equal(stored.status, 'in_progress')
+  assert.equal(stored.version, 1)
+  assert.equal(stored.completionReport, null)
+  assert.equal(stored.customerReviewKey, null)
+  assert.equal(photoRecords.size, 0)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'task.finished').length,
+    0,
+  )
+})
+
+for (const format of ['JSON', 'multipart']) {
+  test(`Installation reports submitted as ${format} complete the job and appear in both portals`, async () => {
+    const task = await activeInstallation()
+    const response = await (
+      format === 'JSON'
+        ? request(app)
+            .post(`/api/employee/tasks/${task._id}/action`)
+            .set('Cookie', sessionCookie(alice))
+            .send({
+              action: 'finish',
+              version: 1,
+              report: installationReport(),
+            })
+        : finishInstallation(task)
+    ).expect(200)
+    const finished = response.body.tasks[0]
+    assert.equal(finished.status, 'completed')
+    assert.equal(finished.version, 2)
+    assert.equal(finished.address, task.address)
+    assert.ok(finished.finishedAt)
+    assert.deepEqual(finished.completionReport, {
+      ...installationReport(),
+      space: 'Living room',
+      type: 'Installation',
+      photos: [],
+      submittedAt: finished.finishedAt,
+    })
+    assert.deepEqual(finished.customerConfirmation, pendingConfirmation)
+    const restored = await employeeTasks().expect(200)
+    assert.deepEqual(
+      restored.body.tasks[0].completionReport,
+      finished.completionReport,
+    )
+    for (const user of [moderator, upperEmployee, admin]) {
+      const calendar = await request(app)
+        .get('/api/mod/events')
+        .query({ from: startAt, to: endAt })
+        .set('Cookie', sessionCookie(user))
+        .expect(200)
+      assert.deepEqual(
+        calendar.body.events[0].completionReport,
+        finished.completionReport,
+      )
+    }
+    await finishInstallation(task, {
+      ...installationReport(),
+      brand: 'Changed',
+    }).expect(409)
+    assert.equal(
+      schedules.get(String(alice._id)).events[0].completionReport.brand,
+      installationReport().brand,
+    )
+    const trackingEnd =
+      TrackingSession.collection.updateMany.mock.calls.at(-1).arguments
+    assert.equal(trackingEnd[1].$set.endReason, 'job_ended')
+  })
+}
+
+test('Installation reports enforce ownership, action and task versions before saving', async () => {
+  const task = await activeInstallation()
+  await finishInstallation(task, installationReport(), bob).expect(404)
+  await finishInstallation(task, installationReport(), moderator).expect(403)
+  for (const action of ['start', 'stop', 'cancel'])
+    await request(app)
+      .post(`/api/employee/tasks/${task._id}/action`)
+      .set('Cookie', sessionCookie(alice))
+      .send({ action, version: 1, report: installationReport() })
+      .expect(400)
+  await jobAction(task._id, 'stop', 1).expect(200)
+  await jobAction(task._id, 'start', 2).expect(200)
+  await finishInstallation(task).expect(409)
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].completionReport,
+    null,
+  )
+})
+
+test('Installation customers use the same private review link and save confirmation and ratings once', async () => {
+  const task = await activeInstallation()
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(alice))
+    .expect(404)
+  const finished = await finishInstallation(task).expect(200)
+  const link = await customerLink(task)
+  assert.match(link.token, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal((await customerLink(task)).path, link.path)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(bob))
+    .expect(404)
+  const path = `/api/customer-reviews/${task._id}`
+  const review = await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(200)
+  assert.deepEqual(Object.keys(review.body).sort(), [
+    'confirmation',
+    'report',
+    'title',
+  ])
+  assert.deepEqual(review.body.report, finished.body.tasks[0].completionReport)
+  assert.equal(review.headers['cache-control'], 'private, no-store')
+  await request(app).get(path).expect(404)
+  await request(app).get(path).set('Cookie', sessionCookie(alice)).expect(404)
+  await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${'a'.repeat(43)}`)
+    .expect(404)
+  await request(app)
+    .post(`${path}/confirm`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .send({ confirmed: true })
+    .expect(400)
+  const confirmed = await request(app)
+    .post(`${path}/confirm`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .send(customerAnswers())
+    .expect(200)
+  assert.deepEqual(confirmed.body.confirmation, {
+    confirmedAt: confirmed.body.confirmation.confirmedAt,
+    arrivalRating: 5,
+    efficiencyRating: 3,
+    rating: 4,
+    priceFairness: 'fair',
+  })
+  assert.ok(confirmed.body.confirmation.confirmedAt)
+  const retry = await request(app)
+    .post(`${path}/confirm`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .send(customerAnswers({ rating: 1, priceFairness: 'not_fair' }))
+    .expect(200)
+  assert.deepEqual(retry.body.confirmation, confirmed.body.confirmation)
+  const tasks = await employeeTasks().expect(200)
+  assert.deepEqual(
+    tasks.body.tasks[0].customerConfirmation,
+    confirmed.body.confirmation,
+  )
+  assert.equal(JSON.stringify(tasks.body).includes(link.token), false)
+  assert.equal(JSON.stringify(tasks.body).includes('customerReviewKey'), false)
+})
+
+test('reopening an Installation report can provision a link and rejects mismatched report types', async () => {
+  const task = await activeInstallation()
+  await finishInstallation(task).expect(200)
+  const stored = schedules.get(String(alice._id)).events[0]
+  stored.customerReviewKey = null
+  stored.customerConfirmation = null
+  const link = await customerLink(task)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+  assert.ok(stored.customerReviewKey)
+  stored.type = 'Fixing'
+  await request(app)
+    .get(`/api/customer-reviews/${task._id}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(404)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(alice))
+    .expect(404)
+})
+
+test('Fixing jobs cannot finish without a valid report, including direct JSON requests', async () => {
+  const task = await activeFixing()
+  await jobAction(task._id, 'finish', 1).expect(400)
+  await finishFixing(task, { ...fixingReport(), customerName: '' }).expect(400)
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.equal(stored.status, 'in_progress')
+  assert.equal(stored.version, 1)
+  assert.equal(stored.completionReport, null)
+  assert.equal(photoRecords.size, 0)
+  assert.equal(
+    activityEntries.filter((entry) => entry.action === 'task.finished').length,
+    0,
+  )
+})
+
+test('finishing a Fixing job saves all report details and exposes them in both portals', async () => {
+  const task = await activeFixing()
+  const { body } = await request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .send({ action: 'finish', version: 1, report: fixingReport() })
+    .expect(200)
+  const finished = body.tasks[0]
+  assert.equal(finished.status, 'completed')
+  assert.equal(finished.version, 2)
+  assert.equal(finished.address, task.address)
+  assert.equal(finished.completionReport.address, fixingReport().address)
+  assert.equal(finished.completionReport.customerName, 'Customer Name')
+  assert.equal(finished.completionReport.type, 'Fixing')
+  assert.deepEqual(finished.completionReport.parts, [
+    { name: 'Capacitor', price: 125.5 },
+  ])
+  assert.equal(finished.completionReport.amountPaid, 250)
+  assert.ok(finished.completionReport.submittedAt)
+  assert.deepEqual(finished.completionReport.photos, [])
+  const restored = await employeeTasks().expect(200)
+  assert.deepEqual(
+    restored.body.tasks[0].completionReport,
+    finished.completionReport,
+  )
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(upperEmployee))
+    .expect(200)
+  assert.deepEqual(
+    calendar.body.events[0].completionReport,
+    finished.completionReport,
+  )
+  await finishFixing(task, { ...fixingReport(), amountPaid: '0' }).expect(409)
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].completionReport.amountPaid,
+    250,
+  )
+})
+
+test('before and after photos are saved, re-encoded, and readable only by their owner and supervisors', async () => {
+  const task = await activeFixing()
+  const { body } = await finishFixing(task)
+    .attach('beforePhotos', photoBytes, {
+      filename: '../../before.png',
+      contentType: 'image/png',
+    })
+    .attach('afterPhotos', photoBytes, {
+      filename: 'after.png',
+      contentType: 'image/png',
+    })
+    .expect(200)
+  const report = body.tasks[0].completionReport
+  assert.equal(photoRecords.size, 2)
+  assert.deepEqual(
+    report.photos.map((photo) => photo.stage),
+    ['before', 'after'],
+  )
+  const path = `/api/task-photos/${report.photos[0].photoId}`
+  await request(app).get(path).expect(401)
+  await request(app).get(path).set('Cookie', sessionCookie(bob)).expect(404)
+  for (const user of [alice, moderator, upperEmployee, admin]) {
+    const response = await request(app)
+      .get(path)
+      .set('Cookie', sessionCookie(user))
+      .expect(200)
+    assert.match(response.headers['content-type'], /image\/webp/)
+    assert.match(response.headers['cache-control'], /no-store/)
+    const metadata = await sharp(response.body).metadata()
+    assert.equal(metadata.format, 'webp')
+    assert.equal(metadata.width, 4)
+    assert.equal(metadata.exif, undefined)
+  }
+  // An unlinked image cannot be retrieved even if its ID is known.
+  schedules.get(String(alice._id)).events[0].completionReport.photos = []
+  await request(app).get(path).set('Cookie', sessionCookie(admin)).expect(404)
+})
+
+test('invalid photos and excess uploads do not complete the job or leave saved images', async () => {
+  const task = await activeFixing()
+  await finishFixing(task)
+    .attach('beforePhotos', photoBytes, {
+      filename: 'valid.png',
+      contentType: 'image/png',
+    })
+    .attach(
+      'afterPhotos',
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg>',
+      ),
+      { filename: 'fake.png', contentType: 'image/png' },
+    )
+    .expect(400)
+  assert.equal(photoRecords.size, 0)
+  await finishFixing(task)
+    .attach('beforePhotos', Buffer.from('not an image'), {
+      filename: 'fake.png',
+      contentType: 'image/png',
+    })
+    .expect(400)
+  await finishFixing(task)
+    .attach('beforePhotos', photoBytes, {
+      filename: 'image.svg',
+      contentType: 'image/svg+xml',
+    })
+    .expect(400)
+  await finishFixing(task)
+    .attach('beforePhotos', Buffer.alloc(8 * 1024 * 1024 + 1), {
+      filename: 'huge.png',
+      contentType: 'image/png',
+    })
+    .expect(413)
+  let excess = finishFixing(task)
+  for (let index = 0; index < 4; index++)
+    excess = excess.attach('beforePhotos', photoBytes, `photo-${index}.png`)
+  await excess.expect(400)
+  assert.equal(schedules.get(String(alice._id)).events[0].status, 'in_progress')
+  assert.equal(photoRecords.size, 0)
+})
+
+test('report uploads enforce task ownership, role, action, and the current work version', async () => {
+  const task = await activeFixing()
+  await finishFixing(task, fixingReport(), bob)
+    .attach('beforePhotos', photoBytes, 'photo.png')
+    .expect(404)
+  await finishFixing(task, fixingReport(), moderator).expect(403)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .send({ action: 'stop', version: 1, report: fixingReport() })
+    .expect(400)
+  await jobAction(task._id, 'stop', 1).expect(200)
+  await jobAction(task._id, 'start', 2).expect(200)
+  await finishFixing(task)
+    .attach('beforePhotos', photoBytes, 'photo.png')
+    .expect(409)
+  assert.equal(schedules.get(String(alice._id)).events[0].status, 'in_progress')
+  assert.equal(photoRecords.size, 0)
+})
+
+test('a concurrent work change cleans up staged photos without attaching the report', async (t) => {
+  const task = await activeFixing()
+  t.mock.method(EmployeeSchedule.collection, 'updateOne', async () => ({
+    acknowledged: true,
+    matchedCount: 0,
+    modifiedCount: 0,
+  }))
+  await finishFixing(task)
+    .attach('beforePhotos', photoBytes, 'photo.png')
+    .expect(409)
+  assert.equal(photoRecords.size, 0)
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].completionReport,
+    null,
+  )
+})
+
+test('other task types reject Fixing reports and malformed multipart fields are rejected', async () => {
+  const task = (await eventRequest({ type: 'Internal' }).expect(201)).body.event
+  await jobAction(task._id, 'start').expect(200)
+  await finishFixing(task).expect(400)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .field('action', 'finish')
+    .field('version', '1')
+    .field('report', '{invalid')
+    .expect(400)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .field('action', 'finish')
+    .field('version', '01')
+    .field('report', JSON.stringify(fixingReport()))
+    .expect(400)
+  await jobAction(task._id, 'finish', 1).expect(200)
+})
+
+test('removing a completed Fixing task also removes its photos', async () => {
+  const task = await activeFixing()
+  await finishFixing(task)
+    .attach('afterPhotos', photoBytes, 'after.png')
+    .expect(200)
+  assert.equal(photoRecords.size, 1)
+  await request(app)
+    .delete(`/api/mod/events/${task._id}`)
+    .set('Cookie', sessionCookie(moderator))
+    .expect(204)
+  assert.equal(photoRecords.size, 0)
+})
+
+async function customerLink(task, user = alice) {
+  const response = await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(user))
+    .expect(200)
+  const url = new URL(response.body.path, 'https://tj.example')
+  return {
+    path: response.body.path,
+    token: url.hash.slice(1),
+    confirmation: response.body.confirmation,
+  }
+}
+
+function customerAnswers(overrides = {}) {
+  return {
+    confirmed: true,
+    arrivalRating: 5,
+    efficiencyRating: 3,
+    rating: 4,
+    priceFairness: 'fair',
+    ...overrides,
+  }
+}
+
+const pendingConfirmation = {
+  confirmedAt: null,
+  arrivalRating: null,
+  efficiencyRating: null,
+  rating: null,
+  priceFairness: null,
+}
+
+test('completed Fixing reports get private, durable customer links scoped to their owner', async () => {
+  const task = await activeFixing()
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(alice))
+    .expect(404)
+  await finishFixing(task).expect(200)
+  const link = await customerLink(task)
+  assert.match(link.token, /^[A-Za-z0-9_-]{43}$/)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+  assert.equal((await customerLink(task)).path, link.path)
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.notEqual(link.token, stored.customerReviewKey)
+  const tasks = await employeeTasks().expect(200)
+  assert.equal(tasks.body.tasks[0].customerConfirmation.confirmedAt, null)
+  assert.equal(JSON.stringify(tasks.body).includes('customerReviewKey'), false)
+  assert.equal(JSON.stringify(tasks.body).includes(link.token), false)
+  for (const [user, status] of [
+    [bob, 404],
+    [moderator, 403],
+    [upperEmployee, 403],
+  ])
+    await request(app)
+      .post(`/api/employee/tasks/${task._id}/customer-link`)
+      .set('Cookie', sessionCookie(user))
+      .expect(status)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .expect(401)
+})
+
+test('a customer can read only the linked report and its photos without signing in', async () => {
+  const task = await activeFixing()
+  const finished = await finishFixing(task)
+    .attach('beforePhotos', photoBytes, 'before.png')
+    .expect(200)
+  const link = await customerLink(task)
+  const path = `/api/customer-reviews/${task._id}`
+  const response = await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(200)
+  assert.deepEqual(Object.keys(response.body).sort(), [
+    'confirmation',
+    'report',
+    'title',
+  ])
+  assert.equal(response.body.report.customerName, fixingReport().customerName)
+  assert.equal(response.headers['cache-control'], 'private, no-store')
+  assert.equal(response.headers['referrer-policy'], 'no-referrer')
+  assert.equal(
+    JSON.stringify(response.body).includes('customerReviewKey'),
+    false,
+  )
+  assert.equal(response.body.employee, undefined)
+  await request(app).get(path).expect(404)
+  await request(app).get(path).set('Cookie', sessionCookie(alice)).expect(404)
+  await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${'a'.repeat(43)}`)
+    .expect(404)
+  await request(app)
+    .get(`/api/customer-reviews/${new mongoose.Types.ObjectId()}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(404)
+  const photoId = finished.body.tasks[0].completionReport.photos[0].photoId
+  const image = await request(app)
+    .get(`${path}/photos/${photoId}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(200)
+  assert.match(image.headers['content-type'], /image\/webp/)
+  assert.equal((await sharp(image.body).metadata()).format, 'webp')
+  await request(app).get(`${path}/photos/${photoId}`).expect(404)
+  await request(app)
+    .get(`${path}/photos/${new mongoose.Types.ObjectId()}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(404)
+})
+
+test('customer confirmation requires all three ratings, price fairness, and acknowledgement and saves all answers once', async () => {
+  const task = await activeFixing()
+  await finishFixing(task).expect(200)
+  const { token } = await customerLink(task)
+  const path = `/api/customer-reviews/${task._id}/confirm`
+  for (const body of [
+    {},
+    { rating: 5 },
+    customerAnswers({ confirmed: undefined }),
+    customerAnswers({ confirmed: false }),
+    customerAnswers({ confirmed: 'true' }),
+    customerAnswers({ confirmedAt: 'forged' }),
+    ...['rating', 'arrivalRating', 'efficiencyRating'].flatMap((key) =>
+      [undefined, null, 0, 6, 2.5, '5', true, {}].map((value) =>
+        customerAnswers({ [key]: value }),
+      ),
+    ),
+    ...[undefined, null, '', 'unknown', 'Fair', 'not fair', true, 1, {}].map(
+      (priceFairness) => customerAnswers({ priceFairness }),
+    ),
+  ]) {
+    await request(app)
+      .post(path)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body)
+      .expect(400)
+  }
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].customerConfirmation.confirmedAt,
+    null,
+  )
+  await request(app).post(path).send(customerAnswers()).expect(404)
+  await request(app)
+    .post(path)
+    .set('Authorization', `Bearer ${token}`)
+    .set('Origin', 'https://evil.example')
+    .send(customerAnswers())
+    .expect(403)
+  const first = await request(app)
+    .post(path)
+    .set('Authorization', `Bearer ${token}`)
+    .send(customerAnswers())
+    .expect(200)
+  assert.equal(first.body.confirmation.rating, 4)
+  assert.equal(first.body.confirmation.arrivalRating, 5)
+  assert.equal(first.body.confirmation.efficiencyRating, 3)
+  assert.equal(first.body.confirmation.priceFairness, 'fair')
+  assert.ok(first.body.confirmation.confirmedAt)
+  const second = await request(app)
+    .post(path)
+    .set('Authorization', `Bearer ${token}`)
+    .send(
+      customerAnswers({
+        rating: 1,
+        arrivalRating: 1,
+        efficiencyRating: 1,
+        priceFairness: 'not_fair',
+      }),
+    )
+    .expect(200)
+  assert.deepEqual(second.body.confirmation, first.body.confirmation)
+  const restored = await employeeTasks().expect(200)
+  assert.equal(restored.body.tasks[0].status, 'completed')
+  assert.equal(restored.body.tasks[0].version, 2)
+  assert.deepEqual(
+    restored.body.tasks[0].customerConfirmation,
+    first.body.confirmation,
+  )
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.deepEqual(
+    calendar.body.events[0].customerConfirmation,
+    first.body.confirmation,
+  )
+})
+
+test('competing customer confirmations preserve one complete set of feedback without mixing answers', async () => {
+  const task = await activeFixing()
+  await finishFixing(task).expect(200)
+  const { token } = await customerLink(task)
+  const answers = [
+    customerAnswers({
+      rating: 2,
+      arrivalRating: 3,
+      efficiencyRating: 1,
+      priceFairness: 'not_fair',
+    }),
+    customerAnswers({ rating: 5, arrivalRating: 4, efficiencyRating: 5 }),
+  ]
+  const replies = await Promise.all(
+    answers.map((answer) =>
+      request(app)
+        .post(`/api/customer-reviews/${task._id}/confirm`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(answer)
+        .expect(200),
+    ),
+  )
+  assert.deepEqual(replies[0].body.confirmation, replies[1].body.confirmation)
+  const { confirmedAt, ...saved } = replies[0].body.confirmation
+  assert.ok(confirmedAt)
+  assert.ok(
+    answers.some(({ confirmed: _confirmed, ...answer }) =>
+      Object.keys(answer).every((key) => saved[key] === answer[key]),
+    ),
+  )
+})
+
+test('Not fair is saved with distinct arrival, efficiency, and overall ratings', async () => {
+  const task = await activeFixing()
+  await finishFixing(task).expect(200)
+  const { token } = await customerLink(task)
+  const response = await request(app)
+    .post(`/api/customer-reviews/${task._id}/confirm`)
+    .set('Authorization', `Bearer ${token}`)
+    .send(
+      customerAnswers({
+        arrivalRating: 1,
+        efficiencyRating: 2,
+        rating: 5,
+        priceFairness: 'not_fair',
+      }),
+    )
+    .expect(200)
+  const { confirmedAt, ...saved } = response.body.confirmation
+  assert.ok(confirmedAt)
+  assert.deepEqual(saved, {
+    arrivalRating: 1,
+    efficiencyRating: 2,
+    rating: 5,
+    priceFairness: 'not_fair',
+  })
+})
+
+test('older confirmed reviews retain their original rating without inventing new feedback', async () => {
+  const task = await activeFixing()
+  await finishFixing(task).expect(200)
+  const { token } = await customerLink(task)
+  const confirmedAt = new Date('2026-10-27T10:00:00.000Z')
+  schedules.get(String(alice._id)).events[0].customerConfirmation = {
+    confirmedAt,
+    rating: 3,
+  }
+  const expected = {
+    confirmedAt: confirmedAt.toISOString(),
+    rating: 3,
+    arrivalRating: null,
+    efficiencyRating: null,
+    priceFairness: null,
+  }
+  const read = await request(app)
+    .get(`/api/customer-reviews/${task._id}`)
+    .set('Authorization', `Bearer ${token}`)
+    .expect(200)
+  assert.deepEqual(read.body.confirmation, expected)
+  assert.deepEqual((await customerLink(task)).confirmation, expected)
+  const retry = await request(app)
+    .post(`/api/customer-reviews/${task._id}/confirm`)
+    .set('Authorization', `Bearer ${token}`)
+    .send(customerAnswers())
+    .expect(200)
+  assert.deepEqual(retry.body.confirmation, expected)
+})
+
+test('customer links and photos cannot be reused for another job and stop working after deletion', async () => {
+  const first = await activeFixing()
+  await finishFixing(first).expect(200)
+  const firstLink = await customerLink(first)
+  const second = (
+    await eventRequest({ type: 'Fixing', employeeId: String(bob._id) }).expect(
+      201,
+    )
+  ).body.event
+  await jobAction(second._id, 'start', 0, bob).expect(200)
+  const finished = await finishFixing(second, fixingReport(), bob)
+    .attach('afterPhotos', photoBytes, 'after.png')
+    .expect(200)
+  const secondLink = await customerLink(second, bob)
+  const photoId = finished.body.tasks[0].completionReport.photos[0].photoId
+  assert.notEqual(firstLink.token, secondLink.token)
+  await request(app)
+    .get(`/api/customer-reviews/${second._id}`)
+    .set('Authorization', `Bearer ${firstLink.token}`)
+    .expect(404)
+  await request(app)
+    .get(`/api/customer-reviews/${first._id}/photos/${photoId}`)
+    .set('Authorization', `Bearer ${firstLink.token}`)
+    .expect(404)
+  await request(app)
+    .delete(`/api/mod/events/${second._id}`)
+    .set('Cookie', sessionCookie(moderator))
+    .expect(204)
+  await request(app)
+    .get(`/api/customer-reviews/${second._id}`)
+    .set('Authorization', `Bearer ${secondLink.token}`)
+    .expect(404)
+  await request(app)
+    .get(`/api/customer-reviews/${second._id}/photos/${photoId}`)
+    .set('Authorization', `Bearer ${secondLink.token}`)
+    .expect(404)
+})
+
+test('older completed Fixing reports can receive a customer link when reopened', async () => {
+  const task = await activeFixing()
+  await finishFixing(task).expect(200)
+  const stored = schedules.get(String(alice._id)).events[0]
+  delete stored.customerReviewKey
+  delete stored.customerConfirmation
+  const link = await customerLink(task)
+  assert.ok(stored.customerReviewKey)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+  assert.equal((await customerLink(task)).path, link.path)
+  const response = await request(app)
+    .get(`/api/customer-reviews/${task._id}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(200)
+  assert.equal(response.body.report.customerName, fixingReport().customerName)
+})
+
 test('finishing completes the active job and prevents it from being started again', async () => {
-  const created = (await eventRequest().expect(201)).body.event
+  const created = (await eventRequest({ type: 'Internal' }).expect(201)).body
+    .event
   const started = (await jobAction(created._id, 'start').expect(200)).body
     .tasks[0]
   const finished = (await jobAction(created._id, 'finish', 1).expect(200)).body
@@ -782,7 +1697,8 @@ test('concurrent starts of different jobs allow only one active job per employee
 })
 
 test('duplicate starts and competing finish/stop requests apply each version at most once', async () => {
-  const created = (await eventRequest().expect(201)).body.event
+  const created = (await eventRequest({ type: 'Internal' }).expect(201)).body
+    .event
   const starts = await Promise.all([
     jobAction(created._id, 'start'),
     jobAction(created._id, 'start'),
@@ -885,6 +1801,238 @@ test('starting and removing an assignment concurrently cannot erase active work'
     assert.equal(removed.status, 204)
     assert.equal(schedules.get(alice._id.toString()).events.length, 0)
   }
+})
+
+function overlookReport(overrides = {}) {
+  return {
+    price: 15000,
+    recommendedHorsepower: ' 2.25 HP ',
+    roomSpace: 'Living room, 25 m²',
+    recommendedModel: 'AC-200',
+    futureInstallationPlace: 'Wall above the window',
+    customerAcceptance: 'Yes',
+    ...overrides,
+  }
+}
+
+async function activeOverlook() {
+  const task = (await eventRequest({ type: 'Overlook' }).expect(201)).body.event
+  await jobAction(task._id, 'start').expect(200)
+  return task
+}
+
+function finishOverlook(
+  task,
+  report = overlookReport(),
+  user = alice,
+  version = 1,
+) {
+  return request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(user))
+    .send({ action: 'finish', version, report })
+}
+
+test('Overlook jobs cannot finish without a valid report and an explanation for a decline', async () => {
+  const task = await activeOverlook()
+  await jobAction(task._id, 'finish', 1).expect(400)
+  for (const report of [
+    overlookReport({ price: 10.5 }),
+    overlookReport({ price: '15000' }),
+    overlookReport({ customerAcceptance: 'No' }),
+    overlookReport({ customerAcceptance: 'No', rejectionNotes: '  ' }),
+    overlookReport({ customerAcceptance: 'Maybe' }),
+    overlookReport({ roomSpace: '' }),
+    fixingReport(),
+    installationReport(),
+  ])
+    await finishOverlook(task, report).expect(400)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .field('action', 'finish')
+    .field('version', '1')
+    .field('report', JSON.stringify(overlookReport()))
+    .attach('beforePhotos', photoBytes, 'before.png')
+    .expect(400)
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.equal(stored.status, 'in_progress')
+  assert.equal(stored.version, 1)
+  assert.equal(stored.completionReport, null)
+  assert.equal(stored.customerReviewKey, null)
+  assert.equal(photoRecords.size, 0)
+})
+
+for (const [format, customerAcceptance] of [
+  ['JSON', 'Yes'],
+  ['multipart', 'No'],
+]) {
+  test(`Overlook ${format} reports preserve the ${customerAcceptance} answer and appear in employee and supervisor details`, async () => {
+    const task = await activeOverlook()
+    const report = overlookReport({
+      customerAcceptance,
+      rejectionNotes: customerAcceptance === 'No' ? ' Above budget. ' : '',
+    })
+    const response = await (
+      format === 'JSON'
+        ? finishOverlook(task, report)
+        : request(app)
+            .post(`/api/employee/tasks/${task._id}/action`)
+            .set('Cookie', sessionCookie(alice))
+            .field('action', 'finish')
+            .field('version', '1')
+            .field('report', JSON.stringify(report))
+    ).expect(200)
+    const finished = response.body.tasks[0]
+    assert.equal(finished.status, 'completed')
+    assert.equal(finished.version, 2)
+    assert.deepEqual(finished.completionReport, {
+      ...report,
+      recommendedHorsepower: '2.25 HP',
+      rejectionNotes: customerAcceptance === 'No' ? 'Above budget.' : '',
+      type: 'Overlook',
+      photos: [],
+      submittedAt: finished.finishedAt,
+    })
+    assert.equal(Number.isInteger(finished.completionReport.price), true)
+    assert.deepEqual(finished.customerConfirmation, pendingConfirmation)
+    assert.deepEqual(
+      (await employeeTasks().expect(200)).body.tasks[0].completionReport,
+      finished.completionReport,
+    )
+    for (const user of [moderator, upperEmployee, admin]) {
+      const calendar = await request(app)
+        .get('/api/mod/events')
+        .query({ from: startAt, to: endAt })
+        .set('Cookie', sessionCookie(user))
+        .expect(200)
+      assert.deepEqual(
+        calendar.body.events[0].completionReport,
+        finished.completionReport,
+      )
+    }
+    await finishOverlook(task, overlookReport({ price: 1 })).expect(409)
+    assert.equal(
+      schedules.get(String(alice._id)).events[0].completionReport.price,
+      report.price,
+    )
+    const trackingEnd =
+      TrackingSession.collection.updateMany.mock.calls.at(-1).arguments
+    assert.equal(trackingEnd[1].$set.endReason, 'job_ended')
+  })
+}
+
+test('Overlook report submission enforces ownership, allowed actions and the active version', async () => {
+  const task = await activeOverlook()
+  await finishOverlook(task, overlookReport(), bob).expect(404)
+  await finishOverlook(task, overlookReport(), moderator).expect(403)
+  for (const action of ['start', 'stop', 'cancel'])
+    await request(app)
+      .post(`/api/employee/tasks/${task._id}/action`)
+      .set('Cookie', sessionCookie(alice))
+      .send({ action, version: 1, report: overlookReport() })
+      .expect(400)
+  await jobAction(task._id, 'stop', 1).expect(200)
+  await jobAction(task._id, 'start', 2).expect(200)
+  await finishOverlook(task).expect(409)
+  await finishOverlook(task, overlookReport(), alice, 3).expect(200)
+})
+
+for (const customerAcceptance of ['Yes', 'No']) {
+  test(`Overlook QR review and confirmation preserve the customer's ${customerAcceptance} decision`, async () => {
+    const task = await activeOverlook()
+    await request(app)
+      .post(`/api/employee/tasks/${task._id}/customer-link`)
+      .set('Cookie', sessionCookie(alice))
+      .expect(404)
+    const finished = await finishOverlook(
+      task,
+      overlookReport({
+        customerAcceptance,
+        rejectionNotes: 'Above budget',
+      }),
+    ).expect(200)
+    const link = await customerLink(task)
+    assert.match(link.token, /^[A-Za-z0-9_-]{43}$/)
+    assert.equal((await customerLink(task)).path, link.path)
+    assert.deepEqual(link.confirmation, pendingConfirmation)
+    await request(app)
+      .post(`/api/employee/tasks/${task._id}/customer-link`)
+      .set('Cookie', sessionCookie(bob))
+      .expect(404)
+    const path = `/api/customer-reviews/${task._id}`
+    const review = await request(app)
+      .get(path)
+      .set('Authorization', `Bearer ${link.token}`)
+      .expect(200)
+    assert.deepEqual(
+      review.body.report,
+      finished.body.tasks[0].completionReport,
+    )
+    assert.equal(review.headers['cache-control'], 'private, no-store')
+    await request(app).get(path).expect(404)
+    await request(app).get(path).set('Cookie', sessionCookie(alice)).expect(404)
+    await request(app)
+      .get(path)
+      .set('Authorization', `Bearer ${'a'.repeat(43)}`)
+      .expect(404)
+    await request(app)
+      .post(`${path}/confirm`)
+      .set('Authorization', `Bearer ${link.token}`)
+      .send({ confirmed: true })
+      .expect(400)
+    const confirmed = await request(app)
+      .post(`${path}/confirm`)
+      .set('Authorization', `Bearer ${link.token}`)
+      .send(customerAnswers())
+      .expect(200)
+    assert.ok(confirmed.body.confirmation.confirmedAt)
+    assert.equal(confirmed.body.confirmation.rating, 4)
+    assert.equal(confirmed.body.confirmation.arrivalRating, 5)
+    assert.equal(confirmed.body.confirmation.efficiencyRating, 3)
+    assert.equal(confirmed.body.confirmation.priceFairness, 'fair')
+    assert.equal(confirmed.body.report.customerAcceptance, customerAcceptance)
+    assert.equal(
+      confirmed.body.report.rejectionNotes,
+      customerAcceptance === 'No' ? 'Above budget' : '',
+    )
+    const retry = await request(app)
+      .post(`${path}/confirm`)
+      .set('Authorization', `Bearer ${link.token}`)
+      .send(customerAnswers({ rating: 1, priceFairness: 'not_fair' }))
+      .expect(200)
+    assert.deepEqual(retry.body.confirmation, confirmed.body.confirmation)
+    const tasks = await employeeTasks().expect(200)
+    assert.deepEqual(
+      tasks.body.tasks[0].customerConfirmation,
+      confirmed.body.confirmation,
+    )
+    assert.equal(JSON.stringify(tasks.body).includes(link.token), false)
+    assert.equal(
+      JSON.stringify(tasks.body).includes('customerReviewKey'),
+      false,
+    )
+  })
+}
+
+test('Overlook reports can provision a missing customer key and reject mismatched task types', async () => {
+  const task = await activeOverlook()
+  await finishOverlook(task).expect(200)
+  const stored = schedules.get(String(alice._id)).events[0]
+  stored.customerReviewKey = null
+  stored.customerConfirmation = null
+  const link = await customerLink(task)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+  assert.ok(stored.customerReviewKey)
+  stored.type = 'Installation'
+  await request(app)
+    .get(`/api/customer-reviews/${task._id}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(404)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(alice))
+    .expect(404)
 })
 
 test('the model validates job statuses and nonnegative integer versions', async () => {

@@ -1,3 +1,5 @@
+import { t, setPageTitle } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { io } from 'socket.io-client'
 import { api, apiUrl } from '../lib/api.js'
@@ -15,12 +17,16 @@ const labels = {
   stopped: 'Not sharing',
 }
 const time = (value) =>
-  value ? calendarTime(value).toFormat('d LLL · HH:mm:ss') : 'Not received'
+  value ? calendarTime(value).toFormat('d LLL · HH:mm:ss') : t('Not received')
 function State({ session, now }) {
+  useLanguage()
+
   const state = locationState(session, now)
-  return <span className={`tracking-badge ${state}`}>{labels[state]}</span>
+  return <span className={`tracking-badge ${state}`}>{t(labels[state])}</span>
 }
 export default function TrackingPage() {
+  useLanguage()
+
   const { clearSession, signOut } = useAuth()
   const [employees, setEmployees] = useState([])
   const [employeeId, setEmployeeId] = useState('')
@@ -58,7 +64,7 @@ export default function TrackingPage() {
   )
 
   useEffect(() => {
-    document.title = 'TJ | Employee tracking'
+    setPageTitle('TJ | Employee tracking')
     const socket = io(new URL(apiUrl('/'), window.location.href).origin, {
       withCredentials: true,
       transports: ['websocket'],
@@ -224,44 +230,47 @@ export default function TrackingPage() {
     <main className="tracking-workspace">
       <header className="tracking-page-heading">
         <div>
-          <p className="eyebrow">FIELD OPERATIONS</p>
-          <h1>Employee tracking</h1>
-          <p className="muted">{MAP_REGION}</p>
+          <p className="eyebrow">{t('FIELD OPERATIONS')}</p>
+          <h1>{t('Employee tracking')}</h1>
+          <p className="muted">{t(MAP_REGION)}</p>
         </div>
         <div className="tracking-connection">
           <span className={`tracking-badge ${online ? 'live' : 'stale'}`}>
-            {online ? 'Live connection' : 'Refreshing every 15 seconds'}
+            {online ? t('Live connection') : t('Refreshing every 15 seconds')}
           </span>
           <span>
-            {activeCount} live · {employees.length}{' '}
-            {employees.length === 1 ? 'employee' : 'employees'}
+            {activeCount}
+            {t(' live · ')}
+            {employees.length}{' '}
+            {employees.length === 1 ? t('employee') : t('employees')}
           </span>
         </div>
       </header>
       <p className="tracking-note">
-        Locations are shared by employees during active jobs. A stale position
-        is the last reported location. History is retained for 30 days.
+        {t(
+          'Locations are shared by employees during active jobs. A stale position is the last reported location. History is retained for 30 days.',
+        )}
       </p>
       {error && (
         <div className="admin-alert error" role="alert">
-          {error}{' '}
+          {t(error)}{' '}
           <button
             className="text-button"
             onClick={() => setRevision((v) => v + 1)}
           >
-            Retry
+            {t('Retry')}
           </button>
         </div>
       )}
       <div className="tracking-layout">
         <section
           className="tracking-map-section"
-          aria-label="Service area and movement path"
+          aria-label={t('Service area and movement path')}
         >
           <Suspense
             fallback={
               <div className="tracking-map-loading" role="status">
-                Loading map…
+                {t('Loading map…')}
               </div>
             }
           >
@@ -277,23 +286,25 @@ export default function TrackingPage() {
           <div className="tracking-map-legend">
             <span>
               <i className="live" />
-              Live
+              {t('Live')}
             </span>
             <span>
               <i className="stale" />
-              Stale over 90 sec
+              {t('Stale over 90 sec')}
             </span>
-            <span>Paths connect reported fixes; gaps stay separate.</span>
+            <span>
+              {t('Paths connect reported fixes; gaps stay separate.')}
+            </span>
           </div>
         </section>
         <aside
           className="tracking-people"
           aria-labelledby="tracking-people-title"
         >
-          <h2 id="tracking-people-title">Employees</h2>
-          {!loaded && !error && <p role="status">Loading employees…</p>}
+          <h2 id="tracking-people-title">{t('Employees')}</h2>
+          {!loaded && !error && <p role="status">{t('Loading employees…')}</p>}
           {loaded && !employees.length && (
-            <p className="muted">No employee accounts yet.</p>
+            <p className="muted">{t('No employee accounts yet.')}</p>
           )}
           <div className="tracking-people-list">
             {employees.map((employee) => (
@@ -309,10 +320,12 @@ export default function TrackingPage() {
                   <State session={employee.session} now={now} />
                 </span>
                 <span>
-                  {employee.session?.jobTitle || 'No active tracking session'}
+                  {employee.session?.jobTitle ||
+                    t('No active tracking session')}
                 </span>
                 <small>
-                  Last fix: {time(employee.session?.lastPoint?.recordedAt)}
+                  {t('Last fix: ')}
+                  {time(employee.session?.lastPoint?.recordedAt)}
                 </small>
               </button>
             ))}
@@ -326,37 +339,39 @@ export default function TrackingPage() {
         <div className="tracking-history-heading">
           <h2 id="tracking-history-title">
             {selected
-              ? `${selected.employeeName} · Location history`
-              : 'Location history'}
+              ? t('{employeeName} · Location history', {
+                  employeeName: selected.employeeName,
+                })
+              : t('Location history')}
           </h2>
           {sessionId && (
             <button
               className="secondary-button"
               onClick={() => setSessionId('')}
             >
-              Return to current session
+              {t('Return to current session')}
             </button>
           )}
         </div>
         {!selected ? (
           <p className="muted">
-            Select an employee to see their location and past sessions.
+            {t('Select an employee to see their location and past sessions.')}
           </p>
         ) : (
           <>
             {historyError && (
               <p role="alert" className="tracking-error">
-                {historyError}
+                {t(historyError)}
               </p>
             )}
             <div className="tracking-history-layout">
               <div className="tracking-session-list">
-                <h3>Sessions</h3>
+                <h3>{t('Sessions')}</h3>
                 {listKey !== employeeId ? (
-                  <p role="status">Loading sessions…</p>
+                  <p role="status">{t('Loading sessions…')}</p>
                 ) : !sessions.length ? (
                   <p className="muted">
-                    No tracking sessions in the last 30 days.
+                    {t('No tracking sessions in the last 30 days.')}
                   </p>
                 ) : (
                   sessions.map((session) => (
@@ -371,7 +386,7 @@ export default function TrackingPage() {
                         {time(session.startedAt)} →{' '}
                         {session.endedAt
                           ? time(session.endedAt)
-                          : 'Open session'}
+                          : t('Open session')}
                       </span>
                       <State session={session} now={now} />
                     </button>
@@ -384,29 +399,33 @@ export default function TrackingPage() {
                     disabled={loadingMore}
                     onClick={loadMore}
                   >
-                    Load older sessions
+                    {t('Load older sessions')}
                   </button>
                 )}
               </div>
               <div className="tracking-route-details">
-                <h3>Reported locations</h3>
+                <h3>{t('Reported locations')}</h3>
                 {effectiveId && !route ? (
-                  <p role="status">Loading locations…</p>
+                  <p role="status">{t('Loading locations…')}</p>
                 ) : route ? (
                   <>
                     <p>
                       <strong>{route.session.jobTitle}</strong> ·{' '}
-                      {route.points.length} recorded fixes
+                      {route.points.length}
+                      {t(' recorded fixes')}
                     </p>
                     {!route.points.length ? (
                       <p className="muted">
-                        This session has not received a GPS fix.
+                        {t('This session has not received a GPS fix.')}
                       </p>
                     ) : (
                       <>
                         <p className="muted">
-                          Latest fix: {time(route.points.at(-1).recordedAt)} ·
-                          Accuracy ±{Math.round(route.points.at(-1).accuracy)} m
+                          {t('Latest fix: ')}
+                          {time(route.points.at(-1).recordedAt)}
+                          {t(' · Accuracy ±')}
+                          {Math.round(route.points.at(-1).accuracy)}
+                          {t(' m')}
                         </p>
                         <ol className="tracking-point-list">
                           {route.points
@@ -420,15 +439,17 @@ export default function TrackingPage() {
                                 <span>
                                   {point.location.coordinates[1].toFixed(5)},{' '}
                                   {point.location.coordinates[0].toFixed(5)} · ±
-                                  {Math.round(point.accuracy)} m
+                                  {Math.round(point.accuracy)}
+                                  {t(' m')}
                                 </span>
                               </li>
                             ))}
                         </ol>
                         {route.points.length > 30 && (
                           <p className="muted">
-                            Showing the latest 30 fixes here. The map shows the
-                            entire session.
+                            {t(
+                              'Showing the latest 30 fixes here. The map shows the entire session.',
+                            )}
                           </p>
                         )}
                       </>
@@ -436,7 +457,7 @@ export default function TrackingPage() {
                   </>
                 ) : (
                   <p className="muted">
-                    Choose a past session to see its path.
+                    {t('Choose a past session to see its path.')}
                   </p>
                 )}
               </div>

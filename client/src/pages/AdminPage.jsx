@@ -1,19 +1,24 @@
+import { t, setPageTitle, getLocale } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
+import LanguageButton from '../components/LanguageButton.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import PortalLink from '../components/PortalLink.jsx'
 import Icon from '../components/PortalIcon.jsx'
+import { USER_ROLES as roles, roleLabel } from '../../../shared/roles.js'
 
-const roles = ['Admin', 'Employess', 'Moderator']
-const roleLabel = (role) => (role === 'Employess' ? 'Employee' : role)
 const createdDate = (value) =>
   value
-    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
-        new Date(value),
-      )
+    ? new Intl.DateTimeFormat(getLocale(), {
+        dateStyle: 'medium',
+        timeZone: 'Africa/Cairo',
+      }).format(new Date(value))
     : '—'
 
 function Modal({ title, children, onClose, busy }) {
+  useLanguage()
+
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -40,7 +45,7 @@ function Modal({ title, children, onClose, busy }) {
         <button
           type="button"
           className="icon-button"
-          aria-label="Close dialog"
+          aria-label={t('Close dialog')}
           onClick={onClose}
           disabled={busy}
         >
@@ -53,6 +58,8 @@ function Modal({ title, children, onClose, busy }) {
 }
 
 function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
+  useLanguage()
+
   const [values, setValues] = useState({
     publicName: user?.publicName || user?.username || '',
     username: user?.username || '',
@@ -72,49 +79,52 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
 
   return (
     <Modal
-      title={editing ? 'Edit user' : 'Create a new user'}
+      title={editing ? t('Edit user') : t('Create a new user')}
       onClose={onClose}
       busy={busy}
     >
       <p className="muted modal-intro">
         {editing
-          ? 'Update this account’s details and access.'
-          : 'Add someone to your team and choose their access.'}
+          ? t('Update this account’s details and access.')
+          : t('Add someone to your team and choose their access.')}
       </p>
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="user-fields">
           <label>
-            Public name
+            {t('Public name')}
             <input
+              dir="auto"
               name="publicName"
               value={values.publicName}
               onChange={update}
               required
               maxLength={100}
-              placeholder="e.g. Alice Smith"
+              placeholder={t('e.g. Alice Smith')}
               autoComplete="name"
               autoFocus
             />
           </label>
           <label>
-            Username
+            {t('Username')}
             <input
+              dir="auto"
               name="username"
               value={values.username}
               onChange={update}
               required
               maxLength={100}
               pattern="[^:]+"
-              title="Username cannot contain a colon"
-              placeholder="e.g. alice"
+              title={t('Username cannot contain a colon')}
+              placeholder={t('e.g. alice')}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
             />
           </label>
           <label>
-            {editing ? 'New password' : 'Password'}
+            {editing ? t('New password') : t('Password')}
             <input
+              dir="ltr"
               name="password"
               type="password"
               value={values.password}
@@ -124,14 +134,14 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
               maxLength={128}
               placeholder={
                 editing
-                  ? 'Leave blank to keep current password'
-                  : 'At least 8 characters'
+                  ? t('Leave blank to keep current password')
+                  : t('At least 8 characters')
               }
               autoComplete="new-password"
             />
           </label>
           <label>
-            Account role
+            {t('Account role')}
             <select
               value={values.roles[0]}
               required
@@ -142,7 +152,7 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
             >
               {roles.map((role) => (
                 <option key={role} value={role}>
-                  {roleLabel(role)}
+                  {t(roleLabel(role))}
                 </option>
               ))}
             </select>
@@ -150,7 +160,7 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
         </fieldset>
         {error && (
           <p className="admin-alert error" role="alert">
-            {error}
+            {t(error)}
           </p>
         )}
         <div className="modal-actions">
@@ -160,10 +170,14 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
             onClick={onClose}
             disabled={busy}
           >
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="primary-button" disabled={busy}>
-            {busy ? 'Saving…' : editing ? 'Save changes' : 'Create user'}
+            {busy
+              ? t('Saving…')
+              : editing
+                ? t('Save changes')
+                : t('Create user')}
           </button>
         </div>
       </form>
@@ -172,6 +186,8 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
 }
 
 export default function AdminPage() {
+  useLanguage()
+
   const { session, setSession, signOut, clearSession, signingOut } = useAuth()
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -186,7 +202,7 @@ export default function AdminPage() {
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    document.title = 'TJ | Admin'
+    setPageTitle('TJ | Admin')
   }, [])
 
   const handleError = useCallback(
@@ -312,38 +328,39 @@ export default function AdminPage() {
       <aside className="admin-sidebar">
         <PortalLink className="admin-brand" to="/">
           <span className="brand-mark">T</span>TJ{' '}
-          <span className="workspace-tag">WORKSPACE</span>
+          <span className="workspace-tag">{t('WORKSPACE')}</span>
         </PortalLink>
-        <p className="sidebar-caption">MANAGEMENT</p>
+        <p className="sidebar-caption">{t('MANAGEMENT')}</p>
         <PortalLink
           className="sidebar-nav active"
           to="/admin"
           aria-current="page"
         >
           <Icon name="users" />
-          Users<span>{users.length}</span>
+          {t('Users')}
+          <span>{users.length}</span>
         </PortalLink>
         <PortalLink
           className="sidebar-nav"
           to="/admin/statistics"
-          aria-label="Activity statistics"
+          aria-label={t('Activity statistics')}
         >
           <Icon name="chart" />
-          Statistics
+          {t('Statistics')}
         </PortalLink>
         <PortalLink className="sidebar-nav" to="/mod">
           <Icon name="shield" />
-          Moderator portal
+          {t('Moderator portal')}
         </PortalLink>
         <PortalLink className="sidebar-nav" to="/employee">
           <Icon name="users" />
-          Employee portal
+          {t('Employee portal')}
         </PortalLink>
         <div className="sidebar-bottom">
           <div className="access-note">
             <Icon name="shield" />
-            <strong>Admin access</strong>
-            <p>You manage who belongs here.</p>
+            <strong>{t('Admin access')}</strong>
+            <p>{t('You manage who belongs here.')}</p>
           </div>
           <div className="sidebar-person">
             <span className="avatar">
@@ -355,7 +372,7 @@ export default function AdminPage() {
               <strong>
                 {session.user.publicName || session.user.username}
               </strong>
-              <span>Administrator</span>
+              <span>{t('Administrator')}</span>
             </div>
           </div>
         </div>
@@ -363,33 +380,35 @@ export default function AdminPage() {
       <div className="admin-main">
         <header className="admin-topbar">
           <div>
-            <span className="muted">Workspace</span>
+            <span className="muted">{t('Workspace')}</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>Users</strong>
+            <strong>{t('Users')}</strong>
           </div>
-          <nav className="admin-portal-shortcuts" aria-label="Portals">
-            <PortalLink to="/admin/statistics">Statistics</PortalLink>
-            <PortalLink to="/mod">Moderator portal</PortalLink>
-            <PortalLink to="/employee">Employee portal</PortalLink>
+          <nav className="admin-portal-shortcuts" aria-label={t('Portals')}>
+            <PortalLink to="/admin/statistics">{t('Statistics')}</PortalLink>
+            <PortalLink to="/mod">{t('Moderator portal')}</PortalLink>
+            <PortalLink to="/employee">{t('Employee portal')}</PortalLink>
           </nav>
+          <LanguageButton />
           <button
             className="text-button"
             onClick={() => signOut()}
             disabled={busy || signingOut}
           >
             <Icon name="logout" />
-            Sign out
+            {t('Sign out')}
           </button>
         </header>
         <main className="admin-content">
           <div className="page-heading">
             <div>
-              <p className="eyebrow">PEOPLE & ACCESS</p>
+              <p className="eyebrow">{t('PEOPLE & ACCESS')}</p>
               <h1>
-                User management<span>.</span>
+                {t('User management')}
+                <span>.</span>
               </h1>
               <p className="muted">
-                The right people. The right access. All in one place.
+                {t('The right people. The right access. All in one place.')}
               </p>
             </div>
             <button
@@ -401,27 +420,27 @@ export default function AdminPage() {
               }}
             >
               <Icon name="plus" />
-              Create user
+              {t('Create user')}
             </button>
           </div>
-          <section className="stats-grid" aria-label="User statistics">
+          <section className="stats-grid" aria-label={t('User statistics')}>
             {stats.map((stat) => (
               <div className="stat-card" key={stat.label}>
                 <div className="stat-top">
-                  <span>{stat.label}</span>
+                  <span>{t(stat.label)}</span>
                   <Icon name={stat.icon} />
                 </div>
                 <strong>{loading ? '—' : stat.count}</strong>
-                <p>{stat.description}</p>
+                <p>{t(stat.description)}</p>
               </div>
             ))}
           </section>
           {notice && (
             <div className="admin-alert success" role="status">
-              {notice}
+              {t(notice)}
               <button
                 className="icon-button"
-                aria-label="Dismiss notification"
+                aria-label={t('Dismiss notification')}
                 onClick={() => setNotice('')}
               >
                 <Icon name="close" />
@@ -430,9 +449,9 @@ export default function AdminPage() {
           )}
           {error && (
             <div className="admin-alert error" role="alert">
-              {error}
+              {t(error)}
               <button className="text-button" onClick={refreshUsers}>
-                Try again
+                {t('Try again')}
               </button>
             </div>
           )}
@@ -440,15 +459,16 @@ export default function AdminPage() {
             <div className="users-card-heading">
               <div>
                 <h2 id="users-title">
-                  All users <span className="count-badge">{users.length}</span>
+                  {t('All users ')}
+                  <span className="count-badge">{users.length}</span>
                 </h2>
                 <p className="muted">
-                  Manage profiles, passwords, and account roles.
+                  {t('Manage profiles, passwords, and account roles.')}
                 </p>
               </div>
               <button
                 className="icon-button"
-                aria-label="Refresh users"
+                aria-label={t('Refresh users')}
                 disabled={loading}
                 onClick={refreshUsers}
               >
@@ -459,24 +479,25 @@ export default function AdminPage() {
               <label className="search-field">
                 <Icon name="search" />
                 <input
+                  dir="auto"
                   type="search"
-                  aria-label="Search users"
-                  placeholder="Search by name or username…"
+                  aria-label={t('Search users')}
+                  placeholder={t('Search by name or username…')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
               <label className="role-filter">
-                <span>Role</span>
+                <span>{t('Role')}</span>
                 <select
                   value={role}
                   onChange={(event) => setRole(event.target.value)}
-                  aria-label="Filter by role"
+                  aria-label={t('Filter by role')}
                 >
-                  <option value="all">All roles</option>
+                  <option value="all">{t('All roles')}</option>
                   {roles.map((role) => (
                     <option key={role} value={role}>
-                      {roleLabel(role)}
+                      {t(roleLabel(role))}
                     </option>
                   ))}
                 </select>
@@ -486,18 +507,18 @@ export default function AdminPage() {
               <table className="users-table admin-user-table">
                 <thead>
                   <tr>
-                    <th scope="col">Name</th>
+                    <th scope="col">{t('Name')}</th>
                     <th scope="col" className="admin-desktop-column">
-                      Username
+                      {t('Username')}
                     </th>
                     <th scope="col" className="admin-desktop-column">
-                      Role
+                      {t('Role')}
                     </th>
                     <th scope="col" className="admin-desktop-column">
-                      Created
+                      {t('Created')}
                     </th>
                     <th scope="col" className="actions-column">
-                      Actions
+                      {t('Actions')}
                     </th>
                   </tr>
                 </thead>
@@ -505,7 +526,7 @@ export default function AdminPage() {
                   {loading ? (
                     <tr>
                       <td colSpan={5} className="table-empty" role="status">
-                        Loading your team…
+                        {t('Loading your team…')}
                       </td>
                     </tr>
                   ) : visibleUsers.length ? (
@@ -526,14 +547,17 @@ export default function AdminPage() {
                                 @{user.username}
                               </span>
                               <span className="mobile-user-meta">
-                                {user.roles.map(roleLabel).join(', ')}
+                                {user.roles
+                                  .map((role) => t(roleLabel(role)))
+                                  .join('، ')}
                               </span>
                               <span className="mobile-user-meta">
-                                Created {createdDate(user.createdAt)}
+                                {t('Created ')}
+                                {createdDate(user.createdAt)}
                               </span>
                             </div>
                             {user._id === session.user._id && (
-                              <span className="you-label">You</span>
+                              <span className="you-label">{t('You')}</span>
                             )}
                           </div>
                         </td>
@@ -547,7 +571,7 @@ export default function AdminPage() {
                                 key={role}
                                 className={`role-badge role-${role.toLowerCase()}`}
                               >
-                                {roleLabel(role)}
+                                {t(roleLabel(role))}
                               </span>
                             ))}
                           </div>
@@ -559,30 +583,36 @@ export default function AdminPage() {
                           <div className="row-actions">
                             <button
                               className="text-button"
-                              aria-label={`Edit ${user.username}`}
+                              aria-label={t('Edit {username}', {
+                                username: user.username,
+                              })}
                               onClick={() => {
                                 setFormError('')
                                 setEditor({ user })
                               }}
                             >
                               <Icon name="edit" />
-                              Edit
+                              {t('Edit')}
                             </button>
                             <button
                               className="text-button danger-text"
                               disabled={user._id === session.user._id}
                               title={
                                 user._id === session.user._id
-                                  ? 'You cannot delete your own Admin account'
+                                  ? t(
+                                      'You cannot delete your own Admin account',
+                                    )
                                   : undefined
                               }
-                              aria-label={`Delete ${user.username}`}
+                              aria-label={t('Delete {username}', {
+                                username: user.username,
+                              })}
                               onClick={() => {
                                 setFormError('')
                                 setDeleting(user)
                               }}
                             >
-                              Delete
+                              {t('Delete')}
                             </button>
                           </div>
                         </td>
@@ -592,8 +622,10 @@ export default function AdminPage() {
                     <tr>
                       <td colSpan={5} className="table-empty">
                         {query || role !== 'all'
-                          ? 'No users match your search.'
-                          : 'No users yet. Create an account to get started.'}
+                          ? t('No users match your search.')
+                          : t(
+                              'No users yet. Create an account to get started.',
+                            )}
                       </td>
                     </tr>
                   )}
@@ -603,18 +635,21 @@ export default function AdminPage() {
             <div className="table-footer">
               <span>
                 {loading
-                  ? 'Loading…'
-                  : `Showing ${visibleUsers.length} of ${users.length} users`}
+                  ? t('Loading…')
+                  : t('Showing {length} of {length1} users', {
+                      length: visibleUsers.length,
+                      length1: users.length,
+                    })}
               </span>
               <span>
                 <span className="status-dot" />
-                Admin-managed accounts
+                {t('Admin-managed accounts')}
               </span>
             </div>
           </section>
           <p className="admin-footnote">
             <Icon name="shield" />
-            Only administrators can create and manage accounts.
+            {t('Only administrators can create and manage accounts.')}
           </p>
         </main>
       </div>
@@ -631,18 +666,18 @@ export default function AdminPage() {
       )}
       {deleting && (
         <Modal
-          title="Delete this user?"
+          title={t('Delete this user?')}
           onClose={() => setDeleting(null)}
           busy={busy}
         >
           <p className="delete-description">
-            This will permanently delete the account for{' '}
+            {t('This will permanently delete the account for')}{' '}
             <strong>{deleting.publicName || deleting.username}</strong> (@
             {deleting.username}).
           </p>
           {formError && (
             <p className="admin-alert error" role="alert">
-              {formError}
+              {t(formError)}
             </p>
           )}
           <div className="modal-actions">
@@ -651,14 +686,14 @@ export default function AdminPage() {
               onClick={() => setDeleting(null)}
               disabled={busy}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               className="danger-button"
               onClick={deleteUser}
               disabled={busy}
             >
-              {busy ? 'Deleting…' : 'Delete user'}
+              {busy ? t('Deleting…') : t('Delete user')}
             </button>
           </div>
         </Modal>

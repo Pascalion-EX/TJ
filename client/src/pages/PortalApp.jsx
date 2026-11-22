@@ -1,3 +1,6 @@
+import { t } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
+import LanguageButton from '../components/LanguageButton.jsx'
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
@@ -10,10 +13,13 @@ import AdminPage from './AdminPage.jsx'
 import PortalLogin from './PortalLogin.jsx'
 import StatisticsPage from './StatisticsPage.jsx'
 import EmployeeTasks from './EmployeeTasks.jsx'
+import CustomerHandoff from './CustomerHandoff.jsx'
 import './admin.css'
 const TrackingPage = lazy(() => import('./TrackingPage.jsx'))
 
 function Redirect({ to }) {
+  useLanguage()
+
   useEffect(() => {
     navigate(to, { replace: true })
   }, [to])
@@ -21,6 +27,8 @@ function Redirect({ to }) {
 }
 
 function ProtectedPortal({ portal, children }) {
+  useLanguage()
+
   const { session, setSession, clearSession } = useAuth()
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -60,7 +68,8 @@ function ProtectedPortal({ portal, children }) {
   if (result?.key !== key) {
     return (
       <div className="admin-shell portal-check">
-        <p role="status">Checking portal access…</p>
+        <LanguageButton />
+        <p role="status">{t('Checking portal access…')}</p>
       </div>
     )
   }
@@ -69,26 +78,28 @@ function ProtectedPortal({ portal, children }) {
     <PortalFrame>
       <main className="role-portal-content portal-access-message">
         <h1>
-          {result.status === 'denied' ? 'Access denied' : 'Portal unavailable'}
+          {result.status === 'denied'
+            ? t('Access denied')
+            : t('Portal unavailable')}
         </h1>
         <p className="muted" role="alert">
           {result.status === 'denied'
-            ? 'You do not have permission to open this portal.'
-            : result.message}
+            ? t('You do not have permission to open this portal.')
+            : t(result.message)}
         </p>
         <div className="portal-message-actions">
           <PortalLink
             className="primary-button"
             to={homePortal(session.user) || '/'}
           >
-            Go to my portal
+            {t('Go to my portal')}
           </PortalLink>
           {result.status === 'error' && (
             <button
               className="secondary-button"
               onClick={() => setAttempt((value) => value + 1)}
             >
-              Try again
+              {t('Try again')}
             </button>
           )}
         </div>
@@ -97,12 +108,15 @@ function ProtectedPortal({ portal, children }) {
   )
 }
 
-export default function PortalApp({ path }) {
+export default function PortalApp({ path, completionTaskId }) {
+  useLanguage()
+
   const { session, restoring } = useAuth()
   if (restoring)
     return (
       <div className="admin-shell portal-check">
-        <p role="status">Restoring your session…</p>
+        <LanguageButton />
+        <p role="status">{t('Restoring your session…')}</p>
       </div>
     )
   if (path === '/portal') return <Redirect to="/" />
@@ -118,7 +132,7 @@ export default function PortalApp({ path }) {
     <ProtectedPortal key={portal.path} portal={portal}>
       {portal.path === '/mod/tracking' ? (
         <PortalFrame>
-          <Suspense fallback={<p role="status">Loading tracking…</p>}>
+          <Suspense fallback={<p role="status">{t('Loading tracking…')}</p>}>
             <TrackingPage />
           </Suspense>
         </PortalFrame>
@@ -132,7 +146,11 @@ export default function PortalApp({ path }) {
         </PortalFrame>
       ) : (
         <PortalFrame>
-          <EmployeeTasks />
+          {completionTaskId ? (
+            <CustomerHandoff key={completionTaskId} taskId={completionTaskId} />
+          ) : (
+            <EmployeeTasks />
+          )}
         </PortalFrame>
       )}
     </ProtectedPortal>

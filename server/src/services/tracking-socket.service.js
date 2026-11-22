@@ -4,6 +4,7 @@ import Redis from 'ioredis'
 import cookieParser from 'cookie-parser'
 import { sessionUser } from '../middleware/auth.middleware.js'
 import { env } from '../config/env.js'
+import { hasRole } from '../../../shared/roles.js'
 
 export async function attachTrackingSocket(server, app) {
   const io = new Server(server, {
@@ -42,9 +43,7 @@ export async function attachTrackingSocket(server, app) {
       ),
     )
     const user = await sessionUser(request)
-    return (
-      user?.roles.length === 1 && ['Admin', 'Moderator'].includes(user.roles[0])
-    )
+    return hasRole(user, 'Moderator', 'upperEmployee')
   }
   io.use(async (socket, next) => {
     try {

@@ -1,3 +1,5 @@
+import { t } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -20,6 +22,8 @@ export default function TrackingMap({
   onSelect,
   now,
 }) {
+  const { language } = useLanguage()
+
   const container = useRef(null)
   const map = useRef(null)
   const markers = useRef([])
@@ -27,6 +31,8 @@ export default function TrackingMap({
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
+    setReady(false)
+    fitted.current = ''
     const controller = new AbortController()
     let observer
     async function create() {
@@ -50,10 +56,20 @@ export default function TrackingMap({
           ),
         )
         const flavor = namedFlavor('light')
-        const basemapLayers = layers('basemap', flavor, { lang: 'en' })
+        const basemapLayers = layers('basemap', flavor, { lang: language })
         const [west, south, east, north] = config.bounds
         const instance = new maplibregl.Map({
           container: container.current,
+          locale: {
+            'Map.Title': t('Map'),
+            'Marker.Title': t('Map marker'),
+            'NavigationControl.ZoomIn': t('Zoom in'),
+            'NavigationControl.ZoomOut': t('Zoom out'),
+            'NavigationControl.ResetBearing': t('Reset map orientation'),
+            'AttributionControl.ToggleAttribution': t('Show map attribution'),
+            'ScaleControl.Meters': t('m'),
+            'ScaleControl.Kilometers': t('km'),
+          },
           center: [31.4, 30.02],
           zoom: 9,
           minZoom: 7,
@@ -81,8 +97,7 @@ export default function TrackingMap({
               basemap: {
                 type: 'vector',
                 url: `pmtiles://${base}${config.archive}`,
-                attribution:
-                  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com">Protomaps</a>',
+                attribution: `<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© ${t('OpenStreetMap contributors')}</a> · <a href="https://protomaps.com">Protomaps</a>`,
               },
             },
             layers: [
@@ -140,7 +155,7 @@ export default function TrackingMap({
       map.current?.remove()
       map.current = null
     }
-  }, [])
+  }, [language])
 
   useEffect(() => {
     if (!ready) return
@@ -154,7 +169,10 @@ export default function TrackingMap({
       button.className = `employee-map-marker ${state} ${employee.employeeId === employeeId ? 'selected' : ''}`
       button.setAttribute(
         'aria-label',
-        `${employee.employeeName}, ${state} location`,
+        t('{name}, {state} location', {
+          name: employee.employeeName,
+          state: t(state),
+        }),
       )
       button.title = employee.employeeName
       button.textContent = employee.employeeName.slice(0, 1).toUpperCase()
@@ -165,7 +183,7 @@ export default function TrackingMap({
           .addTo(map.current),
       ]
     })
-  }, [ready, employees, employeeId, onSelect, now])
+  }, [ready, employees, employeeId, onSelect, now, language])
 
   useEffect(() => {
     if (!ready) return
@@ -217,11 +235,11 @@ export default function TrackingMap({
         className="tracking-map"
         ref={container}
         role="region"
-        aria-label="Employee location map"
+        aria-label={t('Employee location map')}
       />
       {error && (
         <p className="tracking-map-message" role="status">
-          {error}
+          {t(error)}
         </p>
       )}
       <button
@@ -239,7 +257,7 @@ export default function TrackingMap({
           fitted.current = ''
         }}
       >
-        Show service area
+        {t('Show service area')}
       </button>
     </div>
   )

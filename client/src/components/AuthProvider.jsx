@@ -1,3 +1,5 @@
+import { t } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useCallback, useEffect, useState } from 'react'
 import { AuthContext } from '../lib/auth.js'
 import { api } from '../lib/api.js'
@@ -5,6 +7,8 @@ import { navigate } from '../lib/navigation.js'
 import { homePortal } from '../lib/portal.js'
 
 export default function AuthProvider({ children }) {
+  useLanguage()
+
   const [session, setSession] = useState(null)
   const [loginMessage, setLoginMessage] = useState('')
   const [restoring, setRestoring] = useState(true)
@@ -80,7 +84,7 @@ export default function AuthProvider({ children }) {
     >
       {authError && (
         <p className="portal-auth-error" role="alert">
-          {authError}
+          {t(authError)}
         </p>
       )}
       {children}

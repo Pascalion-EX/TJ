@@ -19,8 +19,10 @@ const user = (role) => ({
 
 test('tracking socket authorizes supervisors and sends only invalidations, not coordinates', async (t) => {
   const moderator = user('Moderator'),
-    employee = user('Employess')
-  const users = [moderator, employee]
+    employee = user('Employess'),
+    upperEmployee = user('upperEmployee'),
+    admin = user('Admin')
+  const users = [moderator, employee, upperEmployee, admin]
   t.mock.method(
     User.collection,
     'findOne',
@@ -51,19 +53,21 @@ test('tracking socket authorizes supervisors and sends only invalidations, not c
     clients.push(socket)
     return socket
   }
-  const allowed = connect(moderator)
-  await new Promise((resolve, reject) => {
-    allowed.once('connect', resolve)
-    allowed.once('connect_error', reject)
-    allowed.connect()
-  })
-  const message = new Promise((resolve) =>
-    allowed.once('tracking:changed', (...args) => resolve(args)),
-  )
-  // Wait until the async room join has settled on the server.
-  await new Promise((resolve) => setImmediate(resolve))
-  app.get('trackingIO').to('tracking-supervisors').emit('tracking:changed')
-  assert.deepEqual(await message, [])
+  for (const account of [moderator, upperEmployee, admin]) {
+    const allowed = connect(account)
+    await new Promise((resolve, reject) => {
+      allowed.once('connect', resolve)
+      allowed.once('connect_error', reject)
+      allowed.connect()
+    })
+    const message = new Promise((resolve) =>
+      allowed.once('tracking:changed', (...args) => resolve(args)),
+    )
+    // Wait until the async room join has settled on the server.
+    await new Promise((resolve) => setImmediate(resolve))
+    app.get('trackingIO').to('tracking-supervisors').emit('tracking:changed')
+    assert.deepEqual(await message, [])
+  }
   for (const [account, requestOrigin] of [
     [employee, origin],
     [null, origin],

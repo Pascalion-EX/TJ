@@ -1,0 +1,90 @@
+.language-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border: 1px solid #d4dfd7;
+  border-radius: 8px;
+  background: #fff;
+  color: #243e32;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.language-button:hover {
+  background: #edf4e8;
+}
+.language-button:focus-visible {
+  outline: 3px solid #83a937;
+  outline-offset: 3px;
+}
+.language-button svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.login-language-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 20px;
+}
+.active-work-language {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 12px;
+}
+.customer-review-brand .language-button {
+  margin-inline-end: auto;
+}
+.portal-check > .language-button,
+.work-access-state > .language-button {
+  position: absolute;
+  inset-block-start: 18px;
+  inset-inline-end: 18px;
+}
+html[lang='ar'] body {
+  font-family: 'Segoe UI', Tahoma, system-ui, sans-serif;
+}
+html[lang='ar'] :is(.eyebrow, .sidebar-caption, .workspace-tag) {
+  letter-spacing: 0;
+}
+html[lang='ar'] :is(p, label, dd, button) {
+  line-height: 1.7;
+}
+html[dir='rtl'] .directional-icon {
+  transform: scaleX(-1);
+}
+html[dir='rtl'] .admin-brand {
+  letter-spacing: 0;
+}
+:is(
+  input[type='number'],
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='password']
+) {
+  direction: ltr;
+}
+.customer-qr,
+.tracking-map {
+  direction: ltr;
+}
+@media (max-width: 650px) {
+  .portal-header,
+  .admin-topbar {
+    height: auto;
+    min-height: 80px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .portal-header .language-button,
+  .admin-topbar .language-button {
+    margin-inline-start: auto;
+  }
+  .login-language-header {
+    margin-block-end: 12px;
+  }
+}

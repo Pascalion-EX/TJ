@@ -1,4 +1,4 @@
-const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+const apiBase = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '')
 
 export function apiUrl(path) {
   return `${apiBase}/${path.replace(/^\//, '')}`
@@ -6,8 +6,8 @@ export function apiUrl(path) {
 
 export async function api(path, options = {}) {
   const response = await fetch(apiUrl(path), {
-    ...options,
     credentials: 'include',
+    ...options,
   })
   if (response.status === 204) return null
   const contentType = response.headers.get('content-type') || ''

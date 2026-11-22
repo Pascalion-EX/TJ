@@ -9,8 +9,8 @@ try {
     .lean()
   // Preserve the role that previously determined each account's home portal.
   const changes = users.map((user) => {
-    const role = ['Admin', 'Moderator', 'Employess'].find((role) =>
-      user.roles.includes(role),
+    const role = ['Admin', 'Moderator', 'upperEmployee', 'Employess'].find(
+      (role) => user.roles.includes(role),
     )
     if (!role) throw new Error('An account has no supported role.')
     return { user, role }

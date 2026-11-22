@@ -28,6 +28,7 @@ export default function Icon({ name, ...props }) {
       strokeLinejoin="round"
       aria-hidden="true"
       {...props}
+      className={`${props.className || ''} ${['chevronLeft', 'chevronRight', 'logout'].includes(name) ? 'directional-icon' : ''}`.trim()}
     >
       <path d={paths[name] || paths.users} />
     </svg>

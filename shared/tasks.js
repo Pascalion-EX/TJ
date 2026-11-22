@@ -12,3 +12,9 @@ export const TASK_STATUS_LABELS = Object.freeze({
 })
 
 export const TASK_ACTIONS = Object.freeze(['start', 'finish', 'stop', 'cancel'])
+
+export const COMPLETION_REPORT_TYPES = Object.freeze([
+  'Fixing',
+  'Installation',
+  'Overlook',
+])

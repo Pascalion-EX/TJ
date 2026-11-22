@@ -103,6 +103,7 @@ test('creating and updating users rejects multiple roles before writing to the d
     ['Moderator', 'Employess'],
     ['Admin', 'Moderator', 'Employess'],
     ['Admin', 'Admin'],
+    ['Moderator', 'upperEmployee'],
   ]) {
     const response = await adminRequest()
       .post('/api/admin/users')
@@ -144,6 +145,38 @@ test('the Admin controller creates a user with a public name, credentials, and r
   assert.deepEqual(response.body.user.roles, ['Moderator'])
   assert.equal(response.body.user.password, undefined)
   await assertPasswordHash(saved.password, 'secret-password')
+})
+
+test('Admins can create and assign the upperEmployee role', async (t) => {
+  let saved
+  t.mock.method(User.collection, 'insertOne', async (document) => {
+    saved = document
+    return { acknowledged: true, insertedId: document._id }
+  })
+  const created = await adminRequest()
+    .post('/api/admin/users')
+    .send({
+      publicName: 'Upper employee',
+      username: 'upper',
+      password: 'secret-password',
+      roles: ['upperEmployee'],
+    })
+    .expect(201)
+  assert.deepEqual(created.body.user.roles, ['upperEmployee'])
+  assert.deepEqual(saved.roles, ['upperEmployee'])
+
+  mockLookup(t, { ...saved, roles: ['Employess'] })
+  let savedUpdate
+  t.mock.method(User.collection, 'updateOne', async (_filter, update) => {
+    savedUpdate = update
+    return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
+  })
+  const updated = await adminRequest()
+    .patch(`/api/admin/users/${saved._id}`)
+    .send({ roles: ['upperEmployee'] })
+    .expect(200)
+  assert.deepEqual(updated.body.user.roles, ['upperEmployee'])
+  assert.deepEqual(savedUpdate.$set.roles, ['upperEmployee'])
 })
 
 test('missing or invalid credentials cannot access Admin or existing user endpoints', async (t) => {
@@ -190,8 +223,8 @@ test('missing or invalid credentials cannot access Admin or existing user endpoi
   assert.equal(insert.mock.callCount(), 0)
 })
 
-test('authenticated employees and moderators cannot manage users or promote themselves', async (t) => {
-  for (const role of ['Employess', 'Moderator']) {
+test('authenticated non-Admins cannot manage users or promote themselves', async (t) => {
+  for (const role of ['Employess', 'Moderator', 'upperEmployee']) {
     t.mock.method(User.collection, 'findOne', async () => ({
       ...admin,
       roles: [role],
@@ -454,7 +487,7 @@ test('the model enforces username uniqueness and hides passwords in serializatio
       }).validate(),
     )
   }
-  for (const role of ['Admin', 'Moderator', 'Employess']) {
+  for (const role of ['Admin', 'Moderator', 'Employess', 'upperEmployee']) {
     await new User({
       publicName: 'Test user',
       username: 'test-user',

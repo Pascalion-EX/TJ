@@ -8,6 +8,11 @@ import {
   validateRange,
 } from '../services/calendar.service.js'
 import { endJobTracking } from '../services/tracking.service.js'
+import { prepareCustomerLink } from '../services/customer-review.service.js'
+
+export async function getCustomerLink(req, res) {
+  res.json(await prepareCustomerLink(req.params.id, req.user))
+}
 
 export async function getEvents(req, res) {
   const range = validateRange(req.query.from, req.query.to)
@@ -19,7 +24,12 @@ export async function getAssignedTasks(req, res) {
 }
 
 export async function updateAssignedTask(req, res) {
-  const tasks = await performTaskAction(req.params.id, req.body, req.user)
+  const tasks = await performTaskAction(
+    req.params.id,
+    req.body,
+    req.user,
+    req.files,
+  )
   if (req.body.action !== 'start') {
     await endJobTracking(req.user._id, req.params.id)
     req.app

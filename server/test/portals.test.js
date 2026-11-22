@@ -25,6 +25,7 @@ before(async () => {
   for (const [username, roles] of [
     ['admin', ['Admin']],
     ['mod', ['Moderator']],
+    ['upper', ['upperEmployee']],
     ['employee', ['Employess']],
   ]) {
     accounts.set(username, {
@@ -48,6 +49,7 @@ beforeEach((t) => {
 for (const [username, allowed] of [
   ['admin', ['/api/admin/me', '/api/mod/me', '/api/employee/me']],
   ['mod', ['/api/mod/me']],
+  ['upper', ['/api/mod/me']],
   ['employee', ['/api/employee/me']],
 ]) {
   test(`${username} can access exactly their assigned portals, with Admin access to every portal`, async () => {
@@ -149,6 +151,7 @@ test('an invalid stored account with multiple roles cannot authenticate to any p
   for (const roles of [
     ['Moderator', 'Employess'],
     ['Admin', 'Moderator'],
+    ['Moderator', 'upperEmployee'],
   ]) {
     t.mock.method(User.collection, 'findOne', async () => ({
       ...accounts.get('mod'),

@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import mongoose from 'mongoose'
+import { USER_ROLES } from '../../../shared/roles.js'
 
 const deriveKey = promisify(scrypt)
 
-export const USER_ROLES = ['Admin', 'Employess', 'Moderator']
+export { USER_ROLES }
 
 function hidePassword(_document, result) {
   delete result.password

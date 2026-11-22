@@ -1,9 +1,94 @@
 import mongoose from 'mongoose'
 import {
+  CUSTOMER_RATINGS,
+  PRICE_FAIRNESS_OPTIONS,
+} from '../../../shared/customer-review.js'
+import {
+  COMPLETION_REPORT_TYPES,
   TASK_ACTIONS,
   TASK_STATUS_LABELS,
   TASK_TYPES,
 } from '../../../shared/tasks.js'
+import {
+  FIXING_TEXT_FIELDS,
+  MAX_FIXING_PARTS,
+  MAX_REPORT_AMOUNT,
+  MAX_PHOTOS_PER_STAGE,
+  PHOTO_STAGES,
+} from '../../../shared/fixing-report.js'
+import { INSTALLATION_TEXT_FIELDS } from '../../../shared/installation-report.js'
+import {
+  OVERLOOK_TEXT_FIELDS,
+  OVERLOOK_ACCEPTANCE_OPTIONS,
+  MAX_OVERLOOK_NOTES_LENGTH,
+} from '../../../shared/overlook-report.js'
+
+const fixingReportSchema = new mongoose.Schema(
+  {
+    ...Object.fromEntries(
+      FIXING_TEXT_FIELDS.map(({ key, maxLength }) => [
+        key,
+        { type: String, required: true, trim: true, maxlength: maxLength },
+      ]),
+    ),
+    parts: {
+      type: [
+        new mongoose.Schema(
+          {
+            name: { type: String, required: true, trim: true, maxlength: 140 },
+            price: {
+              type: Number,
+              required: true,
+              min: 0,
+              max: MAX_REPORT_AMOUNT,
+            },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+      validate: (parts) => parts.length <= MAX_FIXING_PARTS,
+    },
+    amountPaid: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: MAX_REPORT_AMOUNT,
+    },
+    notes: { type: String, default: '', trim: true, maxlength: 2000 },
+  },
+  { _id: false },
+)
+
+const reportSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: COMPLETION_REPORT_TYPES, required: true },
+    photos: {
+      type: [
+        new mongoose.Schema(
+          {
+            photoId: {
+              type: mongoose.Schema.Types.ObjectId,
+              required: true,
+              ref: 'TaskPhoto',
+            },
+            stage: { type: String, required: true, enum: PHOTO_STAGES },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+      validate: (photos) =>
+        PHOTO_STAGES.every(
+          (stage) =>
+            photos.filter((photo) => photo.stage === stage).length <=
+            MAX_PHOTOS_PER_STAGE,
+        ),
+    },
+    submittedAt: { type: Date, required: true },
+  },
+  { _id: false, discriminatorKey: 'type' },
+)
 
 const eventSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 140 },
@@ -17,6 +102,34 @@ const eventSchema = new mongoose.Schema({
   version: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   startedAt: { type: Date, default: null },
   finishedAt: { type: Date, default: null },
+  completionReport: { type: reportSchema, default: null },
+  customerReviewKey: { type: String, default: null, maxlength: 64 },
+  customerConfirmation: {
+    type: new mongoose.Schema(
+      {
+        confirmedAt: { type: Date, default: null },
+        ...Object.fromEntries(
+          CUSTOMER_RATINGS.map(({ key }) => [
+            key,
+            {
+              type: Number,
+              min: 1,
+              max: 5,
+              validate: (value) => value === null || Number.isInteger(value),
+              default: null,
+            },
+          ]),
+        ),
+        priceFairness: {
+          type: String,
+          enum: PRICE_FAIRNESS_OPTIONS.map(({ value }) => value),
+          default: null,
+        },
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
   statusChangedAt: { type: Date, default: null },
   lastAction: { type: String, enum: TASK_ACTIONS },
   startAt: { type: Date, required: true },
@@ -38,6 +151,57 @@ const eventSchema = new mongoose.Schema({
   },
   createdAt: { type: Date, default: Date.now },
 })
+
+eventSchema.path('completionReport').discriminator('Fixing', fixingReportSchema)
+eventSchema
+  .path('completionReport')
+  .discriminator(
+    'Installation',
+    new mongoose.Schema(
+      Object.fromEntries(
+        INSTALLATION_TEXT_FIELDS.map(({ key, maxLength }) => [
+          key,
+          { type: String, required: true, trim: true, maxlength: maxLength },
+        ]),
+      ),
+      { _id: false },
+    ),
+  )
+
+eventSchema.path('completionReport').discriminator(
+  'Overlook',
+  new mongoose.Schema(
+    {
+      ...Object.fromEntries(
+        OVERLOOK_TEXT_FIELDS.map(({ key, maxLength }) => [
+          key,
+          { type: String, required: true, trim: true, maxlength: maxLength },
+        ]),
+      ),
+      price: {
+        type: Number,
+        required: true,
+        min: 0,
+        validate: Number.isSafeInteger,
+      },
+      customerAcceptance: {
+        type: String,
+        enum: OVERLOOK_ACCEPTANCE_OPTIONS,
+        required: true,
+      },
+      rejectionNotes: {
+        type: String,
+        trim: true,
+        default: '',
+        maxlength: MAX_OVERLOOK_NOTES_LENGTH,
+        required() {
+          return this.customerAcceptance === 'No'
+        },
+      },
+    },
+    { _id: false },
+  ),
+)
 
 // A single document per employee lets the overlap check and insertion be atomic.
 const scheduleSchema = new mongoose.Schema(

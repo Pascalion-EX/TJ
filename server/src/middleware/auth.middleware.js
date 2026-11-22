@@ -1,5 +1,6 @@
 import User, { USER_ROLES } from '../models/user.model.js'
 import mongoose from 'mongoose'
+import { hasRole } from '../../../shared/roles.js'
 import {
   clearSessionCookie,
   SESSION_COOKIE_NAME,
@@ -65,12 +66,9 @@ export function requireAdmin(req, res, next) {
   next()
 }
 
-export function requireRole(role) {
+export function requireRole(...roles) {
   return function authorizePortal(req, res, next) {
-    if (
-      req.user?.roles.length !== 1 ||
-      !['Admin', role].includes(req.user.roles[0])
-    ) {
+    if (!hasRole(req.user, ...roles)) {
       return res
         .status(403)
         .json({ message: 'You do not have access to this portal.' })

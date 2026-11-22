@@ -1,0 +1,221 @@
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form) {
+  display: grid;
+  gap: 24px;
+}
+.report-intro {
+  line-height: 1.6;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  legend {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 16px;
+}
+.report-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  input,
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #dfe4dc);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+  :is(input, textarea):focus-visible {
+  outline: 2px solid #738744;
+  outline-offset: 2px;
+}
+.fixing-report-form input[type='file'] {
+  padding: 8px;
+  font-size: 12px;
+}
+.overlook-acceptance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+.overlook-acceptance-options label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.overlook-acceptance-options input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #738744;
+}
+.overlook-rejection-notes {
+  margin-top: 20px;
+}
+.report-wide {
+  grid-column: 1 / -1;
+}
+.report-help {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+.report-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 120px) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.report-part > button {
+  min-height: 44px;
+}
+.report-parts-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+}
+.report-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.report-photo-grid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--line, #dfe4dc);
+  border-radius: 8px;
+}
+.report-photo-preview {
+  min-width: 0;
+}
+.report-photo-preview button {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  white-space: normal;
+  padding: 6px 0;
+}
+.report-file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-field-error {
+  font-size: 12px;
+  color: #ab3e38;
+}
+.report-submit-actions {
+  margin-top: 0;
+}
+.completion-report {
+  padding: 24px;
+  border-top: 1px solid var(--line, #dfe4dc);
+  min-width: 0;
+}
+.admin-modal .completion-report {
+  padding: 20px 0;
+}
+.completion-report h3 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+.completion-report h4 {
+  font-size: 13px;
+  margin: 18px 0 8px;
+}
+.completion-report p {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.report-details {
+  margin: 20px 0;
+}
+.report-details dt {
+  color: #7e8978;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.report-details dd {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.report-parts-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+}
+.report-parts-list li {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line, #dfe4dc);
+}
+.report-parts-list li span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .report-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-part {
+    grid-template-columns: minmax(0, 1fr) minmax(80px, 100px);
+  }
+  .report-part > button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .report-submit-actions {
+    flex-direction: column-reverse;
+  }
+  .admin-shell .admin-modal .report-submit-actions > button {
+    flex: 0 0 auto;
+    width: 100%;
+    white-space: normal;
+  }
+  .completion-report {
+    padding: 20px 16px;
+  }
+}

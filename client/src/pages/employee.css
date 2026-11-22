@@ -132,7 +132,7 @@
 .employee-task-table {
   width: 100%;
   border-collapse: collapse;
-  text-align: left;
+  text-align: start;
   font-size: 12px;
 }
 .employee-task-table thead th {
@@ -174,7 +174,7 @@
   width: 100%;
   padding: 0;
   border: 0;
-  text-align: left;
+  text-align: start;
   line-height: 1.7;
   overflow-wrap: anywhere;
   background: transparent;

@@ -1,7 +1,11 @@
+import { t } from '../lib/language.js'
+import { useLanguage } from '../lib/use-language.js'
 import { useEffect, useRef } from 'react'
 import Icon from './PortalIcon.jsx'
 
 export default function PortalModal({ title, busy, onClose, children, id }) {
+  useLanguage()
+
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -29,7 +33,7 @@ export default function PortalModal({ title, busy, onClose, children, id }) {
         <button
           type="button"
           className="icon-button"
-          aria-label="Close dialog"
+          aria-label={t('Close dialog')}
           disabled={busy}
           onClick={onClose}
         >
