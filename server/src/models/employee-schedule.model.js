@@ -7,6 +7,7 @@ import {
   COMPLETION_REPORT_TYPES,
   INTERNAL_TASK_SUBTYPES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  SMALL_HORSEPOWER_SUBTYPE,
   TASK_ACTIONS,
   TASK_STATUS_LABELS,
   TASK_TYPES,
@@ -19,6 +20,7 @@ import {
   PHOTO_STAGES,
 } from '../../../shared/fixing-report.js'
 import { INSTALLATION_TEXT_FIELDS } from '../../../shared/installation-report.js'
+import { SMALL_HORSEPOWER_FIELDS } from '../../../shared/small-horsepower-report.js'
 import {
   OVERLOOK_TEXT_FIELDS,
   OVERLOOK_ACCEPTANCE_OPTIONS,
@@ -161,6 +163,33 @@ const eventSchema = new mongoose.Schema({
 })
 
 eventSchema.path('completionReport').discriminator('Fixing', fixingReportSchema)
+eventSchema
+  .path('completionReport')
+  .discriminator(
+    SMALL_HORSEPOWER_SUBTYPE,
+    new mongoose.Schema(
+      Object.fromEntries(
+        SMALL_HORSEPOWER_FIELDS.map(({ key, type, min, max, maxLength }) => [
+          key,
+          type === 'number'
+            ? {
+                type: Number,
+                required: true,
+                min,
+                max,
+                validate: Number.isSafeInteger,
+              }
+            : {
+                type: String,
+                required: true,
+                trim: true,
+                maxlength: maxLength,
+              },
+        ]),
+      ),
+      { _id: false },
+    ),
+  )
 eventSchema
   .path('completionReport')
   .discriminator(

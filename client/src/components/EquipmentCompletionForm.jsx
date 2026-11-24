@@ -3,9 +3,14 @@ import { useLanguage } from '../lib/use-language.js'
 import { useState } from 'react'
 import PortalModal from './PortalModal.jsx'
 import { INSTALLATION_TEXT_FIELDS } from '../../../shared/installation-report.js'
+import { SMALL_HORSEPOWER_FIELDS } from '../../../shared/small-horsepower-report.js'
+import {
+  completionReportType,
+  SMALL_HORSEPOWER_SUBTYPE,
+} from '../../../shared/tasks.js'
 import './fixing-report.css'
 
-export default function InstallationCompletionForm({
+export default function EquipmentCompletionForm({
   task,
   busy,
   error,
@@ -14,8 +19,13 @@ export default function InstallationCompletionForm({
 }) {
   useLanguage()
 
+  const smallHorsepower =
+    completionReportType(task) === SMALL_HORSEPOWER_SUBTYPE
+  const fields = smallHorsepower
+    ? SMALL_HORSEPOWER_FIELDS
+    : INSTALLATION_TEXT_FIELDS
   const [values, setValues] = useState(() =>
-    Object.fromEntries(INSTALLATION_TEXT_FIELDS.map(({ key }) => [key, ''])),
+    Object.fromEntries(fields.map(({ key }) => [key, ''])),
   )
   const update = (event) =>
     setValues((current) => ({
@@ -25,31 +35,61 @@ export default function InstallationCompletionForm({
 
   return (
     <PortalModal
-      title={t('Installation completion report')}
-      id="installation-completion"
+      title={
+        smallHorsepower
+          ? t('Small horsepower devices completion report')
+          : t('Installation completion report')
+      }
+      id={
+        smallHorsepower
+          ? 'small-horsepower-completion'
+          : 'installation-completion'
+      }
       busy={busy}
       onClose={onClose}
     >
       <p className="muted report-intro">
         {t('Complete the report for ')}
         {task.title}
-        {t(
-          ' to finish this job, then share the QR code with the customer to review and confirm the installation.',
-        )}
+        {smallHorsepower
+          ? t(
+              ' to finish this job, then share the QR code with the customer to review and confirm the report.',
+            )
+          : t(
+              ' to finish this job, then share the QR code with the customer to review and confirm the installation.',
+            )}
       </p>
       <form
-        className="installation-report-form"
+        className="equipment-report-form"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault()
-          onSubmit(values)
+          onSubmit(
+            Object.fromEntries(
+              fields.map(({ key, type }) => [
+                key,
+                type === 'number' ? Number(values[key]) : values[key],
+              ]),
+            ),
+          )
         }}
       >
         <fieldset disabled={busy}>
-          <legend>{t('Installation details')}</legend>
+          <legend>
+            {smallHorsepower ? t('Device details') : t('Installation details')}
+          </legend>
           <div className="report-fields">
-            {INSTALLATION_TEXT_FIELDS.map(
-              ({ key, label, maxLength, multiline, placeholder }) => (
+            {fields.map(
+              ({
+                key,
+                label,
+                type = 'text',
+                min,
+                max,
+                maxLength,
+                multiline,
+                placeholder,
+              }) => (
                 <label
                   key={key}
                   className={multiline ? 'report-wide' : undefined}
@@ -68,15 +108,19 @@ export default function InstallationCompletionForm({
                     />
                   ) : (
                     <input
-                      dir="auto"
+                      dir={type === 'number' ? 'ltr' : 'auto'}
                       name={key}
-                      type="text"
+                      type={type}
                       required
+                      min={min}
+                      max={max}
+                      step={type === 'number' ? 1 : undefined}
+                      inputMode={type === 'number' ? 'numeric' : undefined}
                       maxLength={maxLength}
                       value={values[key]}
                       onChange={update}
                       autoComplete="off"
-                      autoFocus={key === 'space'}
+                      autoFocus={key === fields[0].key}
                     />
                   )}
                 </label>
@@ -91,7 +135,9 @@ export default function InstallationCompletionForm({
         )}
         {busy && (
           <p className="muted" role="status">
-            {t('Saving installation report…')}
+            {smallHorsepower
+              ? t('Saving completion report…')
+              : t('Saving installation report…')}
           </p>
         )}
         <div className="modal-actions report-submit-actions">

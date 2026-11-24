@@ -12,7 +12,9 @@ import { TrackingSession } from '../src/models/tracking.model.js'
 import {
   INTERNAL_TASK_SUBTYPES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  SMALL_HORSEPOWER_SUBTYPE,
 } from '../../shared/tasks.js'
+import { SMALL_HORSEPOWER_FIELDS } from '../../shared/small-horsepower-report.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
@@ -931,6 +933,159 @@ async function activeInstallation() {
   await jobAction(task._id, 'start').expect(200)
   return task
 }
+
+async function activeSmallHorsepowerJob() {
+  const { body } = await eventRequest({
+    type: 'Internal',
+    internalSubtype: SMALL_HORSEPOWER_SUBTYPE,
+  }).expect(201)
+  await jobAction(body.event._id, 'start').expect(200)
+  return body.event
+}
+
+const smallHorsepowerReport = {
+  requiredDevices: 3,
+  horsepower: '1.5 HP لكل جهاز',
+  installationWay: 'Wall-mounted',
+  model: 'AC-100',
+  make: 'Example manufacturer',
+  wayOfInstallation: 'Install on separate brackets.',
+}
+
+function finishSmallHorsepowerJob(task, report = smallHorsepowerReport) {
+  return request(app)
+    .post(`/api/employee/tasks/${task._id}/action`)
+    .set('Cookie', sessionCookie(alice))
+    .field('action', 'finish')
+    .field('version', '1')
+    .field('report', JSON.stringify(report))
+}
+
+test('small horsepower jobs stay in progress until a valid report is submitted', async () => {
+  const task = await activeSmallHorsepowerJob()
+  const finish = (report) =>
+    request(app)
+      .post(`/api/employee/tasks/${task._id}/action`)
+      .set('Cookie', sessionCookie(alice))
+      .send({ action: 'finish', version: 1, report })
+
+  await jobAction(task._id, 'finish', 1).expect(400)
+  for (const requiredDevices of [
+    0,
+    -1,
+    1.5,
+    '3',
+    null,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])
+    await finish({ ...smallHorsepowerReport, requiredDevices }).expect(400)
+  for (const { key, type, maxLength } of SMALL_HORSEPOWER_FIELDS) {
+    if (type === 'number') continue
+    await finish({ ...smallHorsepowerReport, [key]: ' ' }).expect(400)
+    await finish({ ...smallHorsepowerReport, [key]: 123 }).expect(400)
+    await finish({
+      ...smallHorsepowerReport,
+      [key]: 'x'.repeat(maxLength + 1),
+    }).expect(400)
+  }
+  await finish({ ...smallHorsepowerReport, type: 'Installation' }).expect(400)
+  await finishSmallHorsepowerJob(task)
+    .attach('beforePhotos', photoBytes, 'before.png')
+    .expect(400)
+
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.equal(stored.status, 'in_progress')
+  assert.equal(stored.version, 1)
+  assert.equal(stored.completionReport, null)
+  assert.equal(photoRecords.size, 0)
+})
+
+test('small horsepower reports appear in both portals and support customer confirmation', async () => {
+  const task = await activeSmallHorsepowerJob()
+  const response = await finishSmallHorsepowerJob(task, {
+    ...smallHorsepowerReport,
+    make: ' Example manufacturer ',
+  }).expect(200)
+  const [completed] = response.body.tasks
+  assert.equal(completed.status, 'completed')
+  assert.equal(completed.internalSubtype, SMALL_HORSEPOWER_SUBTYPE)
+  assert.equal(completed.version, 2)
+  assert.deepEqual(completed.customerConfirmation, pendingConfirmation)
+  assert.deepEqual(completed.completionReport, {
+    ...smallHorsepowerReport,
+    type: SMALL_HORSEPOWER_SUBTYPE,
+    photos: [],
+    submittedAt: completed.finishedAt,
+  })
+  const stored = schedules.get(String(alice._id)).events[0]
+  assert.ok(stored.customerReviewKey)
+  const employee = await employeeTasks().expect(200)
+  assert.deepEqual(
+    employee.body.tasks[0].completionReport,
+    completed.completionReport,
+  )
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.deepEqual(
+    calendar.body.events[0].completionReport,
+    completed.completionReport,
+  )
+  await finishSmallHorsepowerJob(task).expect(409)
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(bob))
+    .expect(404)
+  const link = await customerLink(task)
+  const reviewPath = `/api/customer-reviews/${task._id}`
+  await request(app).get(reviewPath).expect(404)
+  const review = await request(app)
+    .get(reviewPath)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(200)
+  assert.deepEqual(review.body.report, completed.completionReport)
+  assert.deepEqual(review.body.confirmation, pendingConfirmation)
+
+  const { confirmed, ...ratings } = customerAnswers()
+  const saved = await request(app)
+    .post(`${reviewPath}/confirm`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .send({ confirmed, ...ratings })
+    .expect(200)
+  assert.ok(saved.body.confirmation.confirmedAt)
+  assert.deepEqual(saved.body.confirmation, {
+    confirmedAt: saved.body.confirmation.confirmedAt,
+    ...ratings,
+  })
+  assert.deepEqual(
+    (await customerLink(task)).confirmation,
+    saved.body.confirmation,
+  )
+})
+
+test('existing small horsepower reports get a customer link on demand', async () => {
+  const task = await activeSmallHorsepowerJob()
+  await finishSmallHorsepowerJob(task).expect(200)
+  const stored = schedules.get(String(alice._id)).events[0]
+  stored.customerReviewKey = null
+  stored.customerConfirmation = null
+  const link = await customerLink(task)
+  assert.ok(stored.customerReviewKey)
+  assert.equal((await customerLink(task)).path, link.path)
+  assert.deepEqual(link.confirmation, pendingConfirmation)
+
+  stored.internalSubtype = 'air_jobs'
+  await request(app)
+    .post(`/api/employee/tasks/${task._id}/customer-link`)
+    .set('Cookie', sessionCookie(alice))
+    .expect(404)
+  await request(app)
+    .get(`/api/customer-reviews/${task._id}`)
+    .set('Authorization', `Bearer ${link.token}`)
+    .expect(404)
+})
 
 function finishInstallation(task, report = installationReport(), user = alice) {
   return request(app)

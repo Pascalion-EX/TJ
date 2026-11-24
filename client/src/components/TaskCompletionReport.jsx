@@ -1,4 +1,4 @@
-import { t, getLocale } from '../lib/language.js'
+import { t, getLocale, formatNumber } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
 import { apiUrl } from '../lib/api.js'
 import { calendarTime } from '../lib/calendar.js'
@@ -9,6 +9,8 @@ import {
 } from '../../../shared/fixing-report.js'
 import { INSTALLATION_TEXT_FIELDS } from '../../../shared/installation-report.js'
 import { OVERLOOK_TEXT_FIELDS } from '../../../shared/overlook-report.js'
+import { SMALL_HORSEPOWER_FIELDS } from '../../../shared/small-horsepower-report.js'
+import { SMALL_HORSEPOWER_SUBTYPE } from '../../../shared/tasks.js'
 import './fixing-report.css'
 import CustomerConfirmation from './CustomerConfirmation.jsx'
 import CustomerReviewPhoto from './CustomerReviewPhoto.jsx'
@@ -23,6 +25,7 @@ const reportFields = {
   Fixing: FIXING_TEXT_FIELDS,
   Installation: INSTALLATION_TEXT_FIELDS,
   Overlook: OVERLOOK_TEXT_FIELDS,
+  [SMALL_HORSEPOWER_SUBTYPE]: SMALL_HORSEPOWER_FIELDS,
 }
 
 export default function TaskCompletionReport({ report, confirmation, review }) {
@@ -32,7 +35,10 @@ export default function TaskCompletionReport({ report, confirmation, review }) {
   const type = report.type || 'Fixing'
   const fixing = type === 'Fixing'
   const overlook = type === 'Overlook'
-  const title = t(`${type} completion report`)
+  const title =
+    type === SMALL_HORSEPOWER_SUBTYPE
+      ? t('Small horsepower devices completion report')
+      : t(`${type} completion report`)
   const fields = reportFields[type] || FIXING_TEXT_FIELDS
   return (
     <section className="completion-report" aria-label={title}>
@@ -51,10 +57,12 @@ export default function TaskCompletionReport({ report, confirmation, review }) {
             <dd>{Number(report.price).toLocaleString(getLocale())}</dd>
           </div>
         )}
-        {fields.map(({ key, label, multiline }) => (
+        {fields.map(({ key, label, multiline, type }) => (
           <div key={key} className={multiline ? 'report-wide' : undefined}>
             <dt>{t(label)}</dt>
-            <dd>{report[key]}</dd>
+            <dd dir="auto">
+              {type === 'number' ? formatNumber(report[key]) : report[key]}
+            </dd>
           </div>
         ))}
         {overlook && (

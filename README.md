@@ -35,7 +35,7 @@ Calendar inputs and stored timestamps continue to use the existing Cairo/UTC rul
 
 ## MongoDB
 
-Set `MONGODB_URI` in `server/.env` to your local MongoDB or MongoDB Atlas connection string. The default is `mongodb://127.0.0.1:27017/tj`.
+Set `MONGODB_URI` in `server/.env` to your local MongoDB or MongoDB Atlas connection string. The example uses `mongodb://127.0.0.1:27017/tj`.
 
 If Docker and Docker Compose are installed, the included local database can be started with:
 
@@ -43,7 +43,9 @@ If Docker and Docker Compose are installed, the included local database can be s
 npm run db:up
 ```
 
-Then start or restart the backend. Database files persist in a Docker volume; `npm run db:down` stops the database and retains the data. The local database port is bound to loopback for development.
+Set `MONGODB_URI` to the loopback URI to use that service, then start or restart the backend. Database files persist in a Docker volume. `npm run db:down` stops the database and retains the data. The local database port is bound to loopback for development.
+
+If the development API connects to Atlas and SRV DNS is slow, use the standard `mongodb://` connection string for the same cluster and database. It uses the replica-set hosts directly and still needs TLS and the Atlas authentication options. Refresh the Atlas host list if it changes. The startup log reports connection and model initialization times separately.
 
 The API can run without MongoDB during development, so frontend and API work can begin immediately. Database operations require a working connection. An initial connection failure requires restarting the backend after fixing the URI or starting MongoDB. In production, the backend exits if the database connection fails.
 
@@ -200,7 +202,7 @@ New **Internal** jobs require an `internalSubtype` in the create request.
 | Air jobs | `air_jobs` |
 | Custom job | `custom` |
 
-A Custom job can include `customJobDescription`, up to 2,000 characters. Calendar, availability, and employee task responses include saved subtype details. Older Internal jobs remain readable and can be finished without a subtype. Subtype-specific completion forms are reserved for future development.
+A Custom job can include `customJobDescription`, up to 2,000 characters. Calendar, availability, and employee task responses include saved subtype details. Older Internal jobs remain readable and can be finished without a subtype.
 
 Moving to the previous or next month selects its first day and resets the availability time slot to that date. The main scheduling button shows the date it will open in the creation form.
 
@@ -248,8 +250,8 @@ Select a waiting task and press **Start job** to enter the locked work screen. R
 | Action                | Required status | Result                                                                                |
 | --------------------- | --------------- | ------------------------------------------------------------------------------------- |
 | Start job             | Waiting         | Opens the locked work screen and moves the job to In progress.                         |
-| Complete report       | In progress     | Opens the report for Fixing, Installation, or Overlook. Submitting completes the job.  |
-| Finish job            | In progress     | Completes an Internal job.                                                            |
+| Complete report       | In progress     | Opens the required report for the job type or subtype. Submitting completes the job.  |
+| Finish job            | In progress     | Completes a job that has no completion form.                                          |
 | Return job to Waiting | In progress     | Asks for confirmation, then ends the work session and keeps the assignment available.  |
 
 Completed jobs remain visible for inspection and cannot be started again. Returning to Waiting preserves the task's identity, employee, scheduled times, address, and notes. The last work action is shown in details. Moderators cannot remove an assignment while it is in progress.
@@ -264,7 +266,7 @@ For a `Fixing` job, **Complete report** opens a report. Customer name, address, 
 
 Employees can upload up to three before photos and three after photos, with previews and removal before submitting. Each file must be JPEG, PNG, or WebP and at most 8 MB. The server decodes and validates images, limits input dimensions, applies orientation, and stores resized WebP images without the original metadata. Photos are stored separately in MongoDB, so they are shared by API replicas and included in database backups; no additional filesystem volume is required.
 
-Submitting stores `completionReport` with the report type, customer/device details, parts, payment, result, notes, photo references, and a server timestamp, while atomically completing the current task version. The job stays in progress when validation or upload fails. Its form remains open for corrections or retries. The API also requires the report for direct requests; stopping, cancelling, or stale submissions cannot bypass completion validation. Internal retains its current finish behavior. Previously completed jobs without reports remain readable.
+Submitting stores `completionReport` with the report type, customer/device details, parts, payment, result, notes, photo references, and a server timestamp, while atomically completing the current task version. The job stays in progress when validation or upload fails. Its form remains open for corrections or retries. The API also requires the report for direct requests; stopping, cancelling, or stale submissions cannot bypass completion validation. Previously completed jobs without reports remain readable.
 
 `POST /api/employee/tasks/:id/action` accepts JSON `{ "action": "finish", "version": 1, "report": { ... } }` for a report without photos. With photos, use `multipart/form-data` with `action=finish`, `version` as a decimal integer, `report` as a JSON string, and repeated `beforePhotos` / `afterPhotos` file fields. Report keys are `customerName`, `address`, `deviceType`, `horsepower`, `model`, `parts` (`[{ "name": "Capacitor", "price": "125.50" }]`), `amountPaid`, `deviceStatus`, and optional `notes`. Client-supplied photo IDs and submission timestamps are rejected.
 
@@ -278,6 +280,12 @@ Submitting saves the report and completes the current job version, then opens th
 
 The action endpoint accepts JSON or multipart report data with keys `space`, `brand`, `model`, `installationPlace`, `deviceStatus`, and `customerNotes`. The server requires all six strings, rejects repair-only fields and photo uploads for installation, and supplies the report type and submission timestamp. Installation reports do not require repair parts or payment details.
 
+### Many devices with small horsepower
+
+For the Internal subtype `small_horsepower_devices`, **Complete report** asks for **Number of required devices** (a positive whole number) and five strings: **Horsepower**, **Installation way**, **Model**, **Make**, and **Way of installation**. These are required fields. The action endpoint accepts the keys `requiredDevices`, `horsepower`, `installationWay`, `model`, `make`, and `wayOfInstallation`.
+
+Submitting completes the job and opens the QR handoff for customer review and feedback. The report appears in employee task details, moderator event details, and the customer's review page. Employees can reopen the QR handoff from **Customer confirmation** on a completed job, including jobs completed before customer review was available for this subtype.
+
 ### Overlook completion reports
 
 For an `Overlook` job, **Complete report** opens a report with **Price** (a nonnegative whole number), **Recommended horsepower**, **Room space**, **Recommended model**, **Place of future installation**, and **Customer acceptance** (`Yes` or `No`). All fields are required. Choosing `No` reveals a required explanation of why the customer did not agree (up to 2000 characters); switching to `Yes` clears that explanation. Recommendation fields accept text, including units and Arabic. Price is stored as an integer, not a decimal or numeric string.
@@ -288,7 +296,7 @@ The action endpoint accepts JSON or multipart report data with keys `price` (JSO
 
 ### Customer confirmation and star ratings
 
-After an employee submits a Fixing, Installation, or Overlook report, `/employee/confirmation/:taskId` displays a QR code in the same style for all three task types. The customer scans it to open the filled report: recommendations, price, acceptance, and any decline explanation for Overlook; installation details and customer notes for Installation; or parts, prices, payment, notes, and before/after photos for Fixing. The customer page requires no account. **Open on this phone** opens that same review page on the employee's phone, preserving the employee session. After confirmation, **Hand back to employee** returns to the QR screen. A completed task's **Customer confirmation** button reopens its QR code later; existing reports can receive a link when first reopened.
+After an employee submits a completion report, `/employee/confirmation/:taskId` displays a QR code that opens the saved report for the customer. This applies to Fixing, Installation, Overlook, and Many devices with small horsepower. The customer page requires no account. **Open on this phone** opens the same review page on the employee's phone and preserves the employee session. After confirmation, **Hand back to employee** returns to the QR screen. A completed task's **Customer confirmation** button reopens its QR code later. Existing reports can receive a link when first reopened.
 
 The customer rates **Arrival time**, **Job efficiency**, and **Overall rating** separately from 1–5 stars, answers **Were the prices fair?** with **Fair** or **Not fair**, checks that they have reviewed and confirm the report details, and presses **Confirm report and submit feedback**. All three whole-number ratings, price fairness, and acknowledgement are required. The server saves all answers and the confirmation time together. Duplicate submissions, retries, and competing tabs preserve the first complete response. Validation/network errors keep the selections available for retry. Reopening a confirmed link shows the saved confirmation and feedback. Older confirmations keep their overall rating; added questions appear as **Not recorded**.
 

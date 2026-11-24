@@ -4,14 +4,17 @@ import { DateTime } from 'luxon'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
 import {
+  completionReportType,
   INTERNAL_TASK_SUBTYPES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  SMALL_HORSEPOWER_SUBTYPE,
   TASK_ACTIONS,
   TASK_TYPES,
 } from '../../../shared/tasks.js'
 import { validateFixingReport } from './fixing-report.service.js'
 import { validateInstallationReport } from './installation-report.service.js'
 import { validateOverlookReport } from './overlook-report.service.js'
+import { validateSmallHorsepowerReport } from './small-horsepower-report.service.js'
 import { saveTaskPhotos, removeTaskPhotos } from './task-photo.service.js'
 import TaskPhoto from '../models/task-photo.model.js'
 
@@ -370,24 +373,32 @@ export async function performTaskAction(id, body, employee, files = {}) {
         ),
         { status: 409 },
       )
-    if (task.type === 'Fixing')
+    const reportType = completionReportType(task)
+    if (reportType === 'Fixing')
       completionReport = {
         ...validateFixingReport(body.report),
-        type: 'Fixing',
+        type: reportType,
       }
-    else if (task.type === 'Installation') {
+    else if (reportType === 'Installation') {
       if (hasFiles)
         throw badRequest('Installation reports contain text fields only.')
       completionReport = {
         ...validateInstallationReport(body.report),
-        type: 'Installation',
+        type: reportType,
       }
-    } else if (task.type === 'Overlook') {
+    } else if (reportType === 'Overlook') {
       if (hasFiles)
         throw badRequest('Overlook reports contain text fields only.')
       completionReport = {
         ...validateOverlookReport(body.report),
-        type: 'Overlook',
+        type: reportType,
+      }
+    } else if (reportType === SMALL_HORSEPOWER_SUBTYPE) {
+      if (hasFiles)
+        throw badRequest('Submit the device count and text fields only.')
+      completionReport = {
+        ...validateSmallHorsepowerReport(body.report),
+        type: reportType,
       }
     } else if (Object.hasOwn(body, 'report') || hasFiles)
       throw badRequest('This task type does not use a completion report.')

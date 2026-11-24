@@ -1,19 +1,18 @@
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form) {
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form) {
   display: grid;
   gap: 24px;
 }
 .report-intro {
   line-height: 1.6;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form)
   fieldset {
   margin: 0;
   padding: 0;
   min-width: 0;
   border: 0;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
-  legend {
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form) legend {
   font-size: 15px;
   font-weight: 650;
   margin-bottom: 16px;
@@ -23,17 +22,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
-  label {
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form) label {
   display: grid;
   gap: 8px;
   min-width: 0;
   font-size: 13px;
   font-weight: 550;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
-  input,
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form) input,
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form)
   textarea {
   box-sizing: border-box;
   width: 100%;
@@ -46,12 +43,12 @@
   color: inherit;
   font: inherit;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form)
   textarea {
   resize: vertical;
   line-height: 1.5;
 }
-:is(.fixing-report-form, .installation-report-form, .overlook-report-form)
+:is(.fixing-report-form, .equipment-report-form, .overlook-report-form)
   :is(input, textarea):focus-visible {
   outline: 2px solid #738744;
   outline-offset: 2px;

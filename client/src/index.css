@@ -1,6 +1,59 @@
 @import 'tailwindcss';
 
 @layer base {
+  :root {
+    --scrollbar-thumb: #536653b3;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  :where(
+    html,
+    dialog,
+    textarea,
+    .tracking-people-list,
+    .tracking-session-list,
+    .tracking-point-list
+  ) {
+    scrollbar-gutter: stable;
+  }
+
+  @supports (scrollbar-color: auto) {
+    :where(*) {
+      scrollbar-width: thin;
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background-color: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: 8px;
+      background-color: var(--scrollbar-thumb);
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :root {
+      scrollbar-color: auto;
+    }
+
+    :where(*) {
+      scrollbar-width: auto;
+    }
+  }
+
   body {
     margin: 0;
     min-width: 320px;

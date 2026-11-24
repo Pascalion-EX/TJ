@@ -18,6 +18,7 @@ import {
 import { calendarTime, daySlot, slotRange } from '../src/lib/calendar.js'
 import { FIXING_TEXT_FIELDS } from '../../shared/fixing-report.js'
 import { INSTALLATION_TEXT_FIELDS } from '../../shared/installation-report.js'
+import { SMALL_HORSEPOWER_FIELDS } from '../../shared/small-horsepower-report.js'
 import {
   OVERLOOK_TEXT_FIELDS,
   OVERLOOK_ACCEPTANCE_OPTIONS,
@@ -203,6 +204,7 @@ test('all static interface translations and shared form labels have Arabic entri
     ...[
       ...FIXING_TEXT_FIELDS,
       ...INSTALLATION_TEXT_FIELDS,
+      ...SMALL_HORSEPOWER_FIELDS,
       ...OVERLOOK_TEXT_FIELDS,
       ...CUSTOMER_RATINGS,
       ...PRICE_FAIRNESS_OPTIONS,

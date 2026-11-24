@@ -9,7 +9,7 @@ import { useEmployeeWork } from '../lib/employee-work.js'
 import { calendarTime, eventTimeLabel, taskTypeLabel } from '../lib/calendar.js'
 import { usePhoneLayout } from '../lib/responsive.js'
 import { navigate } from '../lib/navigation.js'
-import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
+import { hasCompletedReport } from '../../../shared/tasks.js'
 import './employee.css'
 
 function StartTask({ task }) {
@@ -35,17 +35,16 @@ function StartTask({ task }) {
       ) : (
         <>
           <p className="muted">{t('This job is completed.')}</p>
-          {COMPLETION_REPORT_TYPES.includes(task.type) &&
-            task.completionReport && (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy}
-                onClick={() => navigate(`/employee/confirmation/${task._id}`)}
-              >
-                {t('Customer confirmation')}
-              </button>
-            )}
+          {hasCompletedReport(task) && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => navigate(`/employee/confirmation/${task._id}`)}
+            >
+              {t('Customer confirmation')}
+            </button>
+          )}
         </>
       )}
     </div>

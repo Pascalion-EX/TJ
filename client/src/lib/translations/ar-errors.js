@@ -35,6 +35,12 @@ export default {
     'أكمل تقرير التركيب قبل إنهاء هذه المهمة.',
   'Complete the Overlook report before finishing this job.':
     'أكمل تقرير المعاينة قبل إنهاء هذه المهمة.',
+  'Complete the small horsepower devices report before finishing this job.':
+    'أكمل تقرير الأجهزة ذات القدرة الحصانية المنخفضة قبل إنهاء هذه المهمة.',
+  'The number of required devices must be a positive whole number.':
+    'يجب أن يكون عدد الأجهزة المطلوبة عددًا صحيحًا موجبًا.',
+  'Submit the device count and text fields only.':
+    'أرسل عدد الأجهزة والحقول النصية فقط.',
   'Completion reports and photos can only be submitted when finishing a job.':
     'يمكن إرسال تقارير الإتمام والصور عند إنهاء المهمة فقط.',
   'Confirm clearing all activity statistics without filters.':

@@ -3,7 +3,7 @@ import mongoose from 'mongoose'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import TaskPhoto from '../models/task-photo.model.js'
 import { env } from '../config/env.js'
-import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
+import { hasCompletedReport } from '../../../shared/tasks.js'
 import {
   CUSTOMER_RATINGS,
   PRICE_FAIRNESS_OPTIONS,
@@ -13,14 +13,6 @@ function notFound() {
   return Object.assign(new Error('This customer review link is unavailable.'), {
     status: 404,
   })
-}
-
-function completedReport(task) {
-  return (
-    task?.status === 'completed' &&
-    COMPLETION_REPORT_TYPES.includes(task.type) &&
-    task.completionReport?.type === task.type
-  )
 }
 
 function tokenFor(task) {
@@ -48,7 +40,7 @@ async function ownedTask(id, user) {
     .select('events')
     .lean()
   const task = schedule?.events.find((event) => event._id.equals(id))
-  if (!completedReport(task)) throw notFound()
+  if (!hasCompletedReport(task)) throw notFound()
   return task
 }
 
@@ -65,7 +57,7 @@ export async function prepareCustomerLink(id, user) {
           $elemMatch: {
             _id: id,
             status: 'completed',
-            'completionReport.type': task.type,
+            'completionReport.type': task.completionReport.type,
             customerReviewKey: null,
           },
         },
@@ -109,7 +101,7 @@ async function authorizedReview(id, authorization) {
     .select('employee events')
     .lean()
   const task = schedule?.events.find((event) => event._id.equals(id))
-  if (!completedReport(task) || !task.customerReviewKey) throw notFound()
+  if (!hasCompletedReport(task) || !task.customerReviewKey) throw notFound()
   if (!timingSafeEqual(Buffer.from(tokenFor(task)), Buffer.from(match[1])))
     throw notFound()
   return { task, employee: schedule.employee }

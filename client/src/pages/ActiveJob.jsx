@@ -7,17 +7,21 @@ import TaskInfo from '../components/TaskInfo.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
 import TrackingControls from '../components/TrackingControls.jsx'
 import FixingCompletionForm from '../components/FixingCompletionForm.jsx'
-import InstallationCompletionForm from '../components/InstallationCompletionForm.jsx'
+import EquipmentCompletionForm from '../components/EquipmentCompletionForm.jsx'
 import OverlookCompletionForm from '../components/OverlookCompletionForm.jsx'
-import { COMPLETION_REPORT_TYPES } from '../../../shared/tasks.js'
+import {
+  completionReportType,
+  SMALL_HORSEPOWER_SUBTYPE,
+} from '../../../shared/tasks.js'
 import { useEmployeeWork } from '../lib/employee-work.js'
 import './employee.css'
 import './active-job.css'
 
 const completionForms = {
   Fixing: FixingCompletionForm,
-  Installation: InstallationCompletionForm,
+  Installation: EquipmentCompletionForm,
   Overlook: OverlookCompletionForm,
+  [SMALL_HORSEPOWER_SUBTYPE]: EquipmentCompletionForm,
 }
 
 export default function ActiveJob() {
@@ -33,8 +37,8 @@ export default function ActiveJob() {
   } = useEmployeeWork()
   const [showCompletion, setShowCompletion] = useState(false)
   const [returnStep, setReturnStep] = useState(null)
-  const CompletionForm = completionForms[task.type]
-  const requiresReport = COMPLETION_REPORT_TYPES.includes(task.type)
+  const CompletionForm = completionForms[completionReportType(task)]
+  const requiresReport = Boolean(CompletionForm)
   useEffect(() => {
     setPageTitle('TJ | Job in progress')
   }, [])
