@@ -13,6 +13,7 @@ import {
 import { useEmployeeWork } from './lib/employee-work.js'
 import { useAuth } from './lib/auth.js'
 import { usePathname } from './lib/navigation.js'
+import { portals } from './lib/portal.js'
 import './mobile.css'
 
 function Routes() {
@@ -24,6 +25,7 @@ function Routes() {
   const customerTaskId = customerReviewTaskId(path)
   if (customerTaskId)
     return <CustomerReviewPage key={customerTaskId} taskId={customerTaskId} />
+  if (activeTask) return <ActiveJob key={activeTask._id} />
   if (enabled) {
     if (loading)
       return (
@@ -32,7 +34,6 @@ function Routes() {
           <p role="status">{t('Restoring your job status…')}</p>
         </div>
       )
-    if (activeTask) return <ActiveJob key={activeTask._id} />
     if (error)
       return (
         <div className="admin-shell work-access-state">
@@ -60,15 +61,9 @@ function Routes() {
   if (handoffTaskId)
     return <PortalApp path="/employee" completionTaskId={handoffTaskId} />
   if (
-    [
-      '/',
-      '/portal',
-      '/admin',
-      '/admin/statistics',
-      '/mod',
-      '/mod/tracking',
-      '/employee',
-    ].includes(path)
+    path === '/' ||
+    path === '/portal' ||
+    portals.some((portal) => portal.path === path)
   ) {
     return <PortalApp path={path} />
   }

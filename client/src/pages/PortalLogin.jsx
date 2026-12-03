@@ -108,7 +108,7 @@ export default function PortalLogin() {
             <Icon name="shield" />
             {t('Accounts are created by an administrator.')}
             <br />
-            {t('Contact your Admin if you need access.')}
+            {t('Contact your Director if you need access.')}
           </p>
         </div>
       </section>

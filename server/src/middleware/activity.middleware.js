@@ -1,4 +1,5 @@
 import Activity from '../models/activity.model.js'
+import { accountRole, DIRECTOR_ROLE } from '../../../shared/roles.js'
 
 const routes = new Map([
   ['POST /api/auth/login', 'auth.login'],
@@ -7,6 +8,7 @@ const routes = new Map([
   ['GET /api/mod/me', 'portal.viewed'],
   ['GET /api/employee/me', 'portal.viewed'],
   ['GET /api/admin/users', 'users.viewed'],
+  ['GET /api/portal/users', 'users.viewed'],
   ['POST /api/admin/users', 'user.created'],
   ['PATCH /api/admin/users/:id', 'user.updated'],
   ['DELETE /api/admin/users/:id', 'user.deleted'],
@@ -45,13 +47,13 @@ export function trackActivity(save = saveActivity) {
         actorId: req.user._id,
         actorName: req.user.publicName || req.user.username,
         actorUsername: req.user.username,
-        actorRole: req.user.roles[0],
+        actorRole: accountRole(req.user),
         action,
         subjectId: res.locals.activitySubject?.id || req.params.id,
         subjectName:
           res.locals.activitySubject?.name ||
           (action === 'portal.viewed'
-            ? `${{ '/api/admin': 'Admin', '/api/mod': 'Moderator', '/api/employee': 'Employee' }[req.baseUrl]} portal`
+            ? `${{ '/api/admin': DIRECTOR_ROLE, '/api/mod': 'Moderator', '/api/employee': 'Employee' }[req.baseUrl]} portal`
             : undefined),
       }
       void Promise.resolve()

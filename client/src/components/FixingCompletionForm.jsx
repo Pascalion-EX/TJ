@@ -1,5 +1,6 @@
 import { t } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import { useCallback, useState } from 'react'
 import PortalModal from './PortalModal.jsx'
 import {
@@ -113,7 +114,7 @@ export default function FixingCompletionForm({
     >
       <p className="muted report-intro">
         {t('Complete the report for ')}
-        {task.title}
+        {jobTitleLabel(task.title)}
         {t(' to finish this job. Photos and extra notes are optional.')}
       </p>
       <form className="fixing-report-form" onSubmit={submit} aria-busy={busy}>

@@ -6,10 +6,16 @@ export default {
     'تتطلب إحصاءات النشاط اتصالًا صالحًا بقاعدة البيانات.',
   'Clearing statistics requires a working MongoDB connection.':
     'يتطلب مسح الإحصاءات اتصالًا صالحًا بقاعدة البيانات.',
-  'Admin access is required.': 'يلزم امتلاك صلاحيات المدير.',
+  'Director access is required.': 'يلزم امتلاك صلاحيات المدير.',
   'An account has no supported role.': 'لا يوجد دور مدعوم لهذا الحساب.',
   'Choose Yes or No for customer acceptance.': 'اختر نعم أو لا لموافقة العميل.',
   'Choose a task type: {value0}.': 'اختر نوع المهمة: {value0}.',
+  'Choose Central or Internal as the job title.':
+    'اختر مركزية أو داخلية عنوانًا للمهمة.',
+  'Choose a task type available for this job title.':
+    'اختر نوع مهمة متاحًا لهذا العنوان.',
+  'Choose a valid maintenance type for a Fixing job.':
+    'اختر نوع صيانة صالحًا لمهمة الصيانة.',
   'Choose a valid Internal job subtype.':
     'اختر نوعًا فرعيًا صالحًا للمهمة الداخلية.',
   'Only Internal jobs can have an Internal job subtype.':
@@ -35,8 +41,8 @@ export default {
     'أكمل تقرير التركيب قبل إنهاء هذه المهمة.',
   'Complete the Overlook report before finishing this job.':
     'أكمل تقرير المعاينة قبل إنهاء هذه المهمة.',
-  'Complete the small horsepower devices report before finishing this job.':
-    'أكمل تقرير الأجهزة ذات القدرة الحصانية المنخفضة قبل إنهاء هذه المهمة.',
+  'Complete the device report before finishing this job.':
+    'أكمل تقرير الأجهزة قبل إنهاء هذه المهمة.',
   'The number of required devices must be a positive whole number.':
     'يجب أن يكون عدد الأجهزة المطلوبة عددًا صحيحًا موجبًا.',
   'Submit the device count and text fields only.':
@@ -90,11 +96,19 @@ export default {
     'يرجى إدخال تاريخ ووقت يتضمنان المنطقة الزمنية.',
   'Provide only from, to, role, page, and userId filters.':
     'استخدم مرشحات الفترة والدور والصفحة والمستخدم فقط.',
-  'Provide only publicName, username, password, and roles fields.':
-    'أرسل حقول الاسم الظاهر واسم المستخدم وكلمة المرور والدور فقط.',
+  'Provide only publicName, username, password, roles, jobsPerMonth, and extraPaymentPercentage fields.':
+    'أرسل حقول الاسم الظاهر واسم المستخدم وكلمة المرور والدور وعدد المهام شهريًا ونسبة الأجر الإضافي فقط.',
+  'Jobs per month must be a nonnegative whole number.':
+    'يجب أن يكون عدد المهام شهريًا عددًا صحيحًا لا يقل عن صفر.',
+  'Extra payment must be a whole percentage from 0 to 100.':
+    'يجب أن تكون نسبة الأجر الإضافي عددًا صحيحًا من ٠ إلى ١٠٠.',
+  'Base job cost must be between 0 and 9,999,999.99 with up to two decimal places.':
+    'يجب أن تكون التكلفة الأساسية للمهمة من ٠ إلى ٩٬٩٩٩٬٩٩٩٫٩٩ وبمنزلتين عشريتين على الأكثر.',
+  'Enter a base job cost for an employee with extra payment configured.':
+    'أدخل التكلفة الأساسية للمهمة للموظف المحدد له أجر إضافي.',
   'Provide the current task version.': 'أرسل الإصدار الحالي للمهمة.',
-  'Provide title, type, address, employeeId, startAt, endAt, and optional notes.':
-    'أدخل عنوان المهمة ونوعها والعنوان والموظف ووقت البداية والنهاية، مع ملاحظات اختيارية.',
+  'Provide title, type, address, employeeId, startAt, endAt, and supported job options.':
+    'أدخل عنوان المهمة ونوعها والعنوان والموظف ووقت البداية والنهاية وخيارات المهمة المدعومة.',
   'Provide up to {MAX_FIXING_PARTS} parts.':
     'أضف حتى {MAX_FIXING_PARTS} قطعة غيار.',
   'Provide valid numeric latitude and longitude.':
@@ -158,4 +172,10 @@ export default {
   'Failed to fetch': 'تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مجددًا.',
   'NetworkError when attempting to fetch resource.':
     'تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مجددًا.',
+  'Choose a role whose permissions can be edited.':
+    'اختر دوراً يمكن تعديل صلاحياته.',
+  'Provide valid role permissions.': 'أدخل صلاحيات صالحة للدور.',
+  'Your role does not have this permission.': 'دورك لا يملك هذه الصلاحية.',
+  'Choose an account that can be assigned jobs.':
+    'اختر حساباً يمكن إسناد المهام إليه.',
 }

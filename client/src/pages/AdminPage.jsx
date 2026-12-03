@@ -6,7 +6,13 @@ import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import PortalLink from '../components/PortalLink.jsx'
 import Icon from '../components/PortalIcon.jsx'
-import { USER_ROLES as roles, roleLabel } from '../../../shared/roles.js'
+import RolePermissions from '../components/RolePermissions.jsx'
+import { MAX_EXTRA_PAYMENT_PERCENTAGE } from '../../../shared/job-payment.js'
+import {
+  hasRole,
+  USER_ROLES as roles,
+  roleLabel,
+} from '../../../shared/roles.js'
 
 const createdDate = (value) =>
   value
@@ -65,6 +71,8 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
     username: user?.username || '',
     password: '',
     roles: [user?.roles?.[0] || 'Employess'],
+    jobsPerMonth: user?.jobsPerMonth ?? 0,
+    extraPaymentPercentage: user?.extraPaymentPercentage ?? 0,
   })
   const editing = Boolean(user)
   const update = (event) =>
@@ -72,7 +80,11 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
 
   function submit(event) {
     event.preventDefault()
-    const data = { ...values }
+    const data = {
+      ...values,
+      jobsPerMonth: Number(values.jobsPerMonth),
+      extraPaymentPercentage: Number(values.extraPaymentPercentage),
+    }
     if (editing && !data.password) delete data.password
     onSave(data)
   }
@@ -157,6 +169,38 @@ function UserForm({ user, currentUserId, busy, error, onSave, onClose }) {
               ))}
             </select>
           </label>
+          <label>
+            {t('Jobs per month')}
+            <input
+              name="jobsPerMonth"
+              type="number"
+              min={0}
+              max={Number.MAX_SAFE_INTEGER}
+              step={1}
+              value={values.jobsPerMonth}
+              onChange={update}
+              required
+            />
+          </label>
+          <label>
+            {t('Extra payment (%)')}
+            <input
+              name="extraPaymentPercentage"
+              type="number"
+              min={0}
+              max={MAX_EXTRA_PAYMENT_PERCENTAGE}
+              step={1}
+              value={values.extraPaymentPercentage}
+              onChange={update}
+              aria-describedby="extra-payment-description"
+              required
+            />
+            <small id="extra-payment-description" className="muted">
+              {t(
+                'Applied to the base cost of each job above the monthly limit.',
+              )}
+            </small>
+          </label>
         </fieldset>
         {error && (
           <p className="admin-alert error" role="alert">
@@ -202,7 +246,7 @@ export default function AdminPage() {
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    setPageTitle('TJ | Admin')
+    setPageTitle('TJ | Director')
   }, [])
 
   const handleError = useCallback(
@@ -310,8 +354,8 @@ export default function AdminPage() {
       description: 'People in your workspace',
     },
     {
-      label: 'Administrators',
-      count: users.filter((user) => user.roles.includes('Admin')).length,
+      label: 'Directors',
+      count: users.filter((user) => hasRole(user)).length,
       icon: 'shield',
       description: 'Managing accounts and access',
     },
@@ -331,15 +375,19 @@ export default function AdminPage() {
           <span className="workspace-tag">{t('WORKSPACE')}</span>
         </PortalLink>
         <p className="sidebar-caption">{t('MANAGEMENT')}</p>
-        <PortalLink
+        <a
           className="sidebar-nav active"
-          to="/admin"
+          href="#users-title"
           aria-current="page"
         >
           <Icon name="users" />
           {t('Users')}
           <span>{users.length}</span>
-        </PortalLink>
+        </a>
+        <a className="sidebar-nav" href="#role-permissions">
+          <Icon name="shield" />
+          {t('Role permissions')}
+        </a>
         <PortalLink
           className="sidebar-nav"
           to="/admin/statistics"
@@ -359,7 +407,7 @@ export default function AdminPage() {
         <div className="sidebar-bottom">
           <div className="access-note">
             <Icon name="shield" />
-            <strong>{t('Admin access')}</strong>
+            <strong>{t('Director access')}</strong>
             <p>{t('You manage who belongs here.')}</p>
           </div>
           <div className="sidebar-person">
@@ -372,7 +420,7 @@ export default function AdminPage() {
               <strong>
                 {session.user.publicName || session.user.username}
               </strong>
-              <span>{t('Administrator')}</span>
+              <span>{t('Director')}</span>
             </div>
           </div>
         </div>
@@ -385,6 +433,7 @@ export default function AdminPage() {
             <strong>{t('Users')}</strong>
           </div>
           <nav className="admin-portal-shortcuts" aria-label={t('Portals')}>
+            <a href="#role-permissions">{t('Role permissions')}</a>
             <PortalLink to="/admin/statistics">{t('Statistics')}</PortalLink>
             <PortalLink to="/mod">{t('Moderator portal')}</PortalLink>
             <PortalLink to="/employee">{t('Employee portal')}</PortalLink>
@@ -569,7 +618,8 @@ export default function AdminPage() {
                             {user.roles.map((role) => (
                               <span
                                 key={role}
-                                className={`role-badge role-${role.toLowerCase()}`}
+                                className="role-badge"
+                                data-role={role}
                               >
                                 {t(roleLabel(role))}
                               </span>
@@ -600,7 +650,7 @@ export default function AdminPage() {
                               title={
                                 user._id === session.user._id
                                   ? t(
-                                      'You cannot delete your own Admin account',
+                                      'You cannot delete your own Director account',
                                     )
                                   : undefined
                               }
@@ -643,13 +693,14 @@ export default function AdminPage() {
               </span>
               <span>
                 <span className="status-dot" />
-                {t('Admin-managed accounts')}
+                {t('Director-managed accounts')}
               </span>
             </div>
           </section>
+          <RolePermissions onAccessError={handleError} />
           <p className="admin-footnote">
             <Icon name="shield" />
-            {t('Only administrators can create and manage accounts.')}
+            {t('Only Directors can create and manage accounts.')}
           </p>
         </main>
       </div>

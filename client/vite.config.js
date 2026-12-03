@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+        allowedHosts: [
+    ".trycloudflare.com",
+  ],
       proxy: {
         '/socket.io': {
           target: env.API_PROXY_TARGET || 'http://127.0.0.1:5000',

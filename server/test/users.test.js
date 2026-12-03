@@ -5,6 +5,7 @@ import { before, beforeEach, test } from 'node:test'
 import mongoose from 'mongoose'
 import request from 'supertest'
 import User from '../src/models/user.model.js'
+import { USER_ROLES } from '../../shared/roles.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
@@ -77,12 +78,18 @@ test('creating users hashes passwords, trims usernames, and defaults the role', 
       publicName: ' Alice Smith ',
       username: ' alice ',
       password: 'secret-password',
+      jobsPerMonth: 12,
+      extraPaymentPercentage: 15,
     })
     .expect(201)
 
   assert.equal(response.body.user.username, 'alice')
   assert.equal(response.body.user.publicName, 'Alice Smith')
   assert.equal(saved.publicName, 'Alice Smith')
+  assert.equal(saved.jobsPerMonth, 12)
+  assert.equal(saved.extraPaymentPercentage, 15)
+  assert.equal(response.body.user.jobsPerMonth, 12)
+  assert.equal(response.body.user.extraPaymentPercentage, 15)
   assert.deepEqual(response.body.user.roles, ['Employess'])
   assert.ok(response.body.user._id)
   assert.ok(response.body.user.createdAt)
@@ -177,6 +184,35 @@ test('Admins can create and assign the upperEmployee role', async (t) => {
     .expect(200)
   assert.deepEqual(updated.body.user.roles, ['upperEmployee'])
   assert.deepEqual(savedUpdate.$set.roles, ['upperEmployee'])
+})
+
+test('Directors can create the new roles and legacy role input is stored as Director', async (t) => {
+  let saved
+  t.mock.method(User.collection, 'insertOne', async (document) => {
+    saved = document
+    return { acknowledged: true, insertedId: document._id }
+  })
+  for (const role of [
+    'Director',
+    'Admin',
+    'Deputy Director',
+    'First Employee',
+    'Technical',
+    'Technical Helper',
+  ]) {
+    const { body } = await adminRequest()
+      .post('/api/admin/users')
+      .send({
+        publicName: role,
+        username: role.replaceAll(' ', '-').toLowerCase(),
+        password: 'secret-password',
+        roles: [role],
+      })
+      .expect(201)
+    const expected = [role === 'Admin' ? 'Director' : role]
+    assert.deepEqual(saved.roles, expected)
+    assert.deepEqual(body.user.roles, expected)
+  }
 })
 
 test('missing or invalid credentials cannot access Admin or existing user endpoints', async (t) => {
@@ -298,6 +334,13 @@ test('invalid user input is rejected before writing to the database', async (t) 
     { ...valid, roles: null },
     { ...valid, roles: 'Admin' },
     { ...valid, roles: ['Admin', 'Admin'] },
+    { ...valid, jobsPerMonth: -1 },
+    { ...valid, jobsPerMonth: 1.5 },
+    { ...valid, jobsPerMonth: '5' },
+    { ...valid, extraPaymentPercentage: -1 },
+    { ...valid, extraPaymentPercentage: 2.5 },
+    { ...valid, extraPaymentPercentage: 101 },
+    { ...valid, extraPaymentPercentage: '10' },
     { ...valid, isAdmin: true },
   ]
 
@@ -357,6 +400,8 @@ test('updating username and roles preserves the password and backfills legacy pu
 
   assert.equal(response.body.user.username, 'alice-updated')
   assert.equal(response.body.user.publicName, 'alice')
+  assert.equal(response.body.user.jobsPerMonth, 0)
+  assert.equal(response.body.user.extraPaymentPercentage, 0)
   assert.deepEqual(response.body.user.roles, ['Moderator'])
   assert.equal(savedUpdate.$set.password, undefined)
   assert.equal(response.body.user.password, undefined)
@@ -398,12 +443,18 @@ test('Admins can update a public name without changing username or password', as
 
   const response = await adminRequest()
     .patch(`/api/users/${userId}`)
-    .send({ publicName: ' Alice Jones ' })
+    .send({
+      publicName: ' Alice Jones ',
+      jobsPerMonth: 20,
+      extraPaymentPercentage: 25,
+    })
     .expect(200)
 
   assert.equal(response.body.user.publicName, 'Alice Jones')
   assert.equal(response.body.user.username, 'alice')
   assert.equal(savedUpdate.$set.publicName, 'Alice Jones')
+  assert.equal(savedUpdate.$set.jobsPerMonth, 20)
+  assert.equal(savedUpdate.$set.extraPaymentPercentage, 25)
   assert.equal(savedUpdate.$set.username, undefined)
   assert.equal(savedUpdate.$set.password, undefined)
 })
@@ -487,7 +538,7 @@ test('the model enforces username uniqueness and hides passwords in serializatio
       }).validate(),
     )
   }
-  for (const role of ['Admin', 'Moderator', 'Employess', 'upperEmployee']) {
+  for (const role of ['Admin', ...USER_ROLES]) {
     await new User({
       publicName: 'Test user',
       username: 'test-user',
@@ -517,10 +568,10 @@ test('password verification rejects incorrect or unavailable password hashes', a
   }
 })
 
-test('the Admin login endpoint returns the authenticated profile without its password', async () => {
+test('the Director endpoint returns a legacy Admin profile as Director without its password', async () => {
   const response = await adminRequest().get('/api/admin/me').expect(200)
   assert.equal(response.body.user.username, 'admin')
-  assert.deepEqual(response.body.user.roles, ['Admin'])
+  assert.deepEqual(response.body.user.roles, ['Director'])
   assert.equal(response.body.user.password, undefined)
   assert.equal(response.headers['cache-control'], 'no-store')
 })

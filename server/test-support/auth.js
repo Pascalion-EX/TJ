@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken'
+import { beforeEach } from 'node:test'
+import RolePermission from '../src/models/role-permission.model.js'
 
 export const TEST_JWT_SECRET =
   'test-only-jwt-signing-secret-with-more-than-32-bytes'
@@ -10,6 +12,12 @@ export function configureTestAuth() {
   process.env.COOKIE_SECURE = 'false'
   process.env.COOKIE_SAME_SITE = 'lax'
   process.env.CLIENT_ORIGIN = 'http://localhost:5173'
+  beforeEach((t) => {
+    t.mock.method(RolePermission.collection, 'findOne', async () => null)
+    t.mock.method(RolePermission.collection, 'find', async () => ({
+      toArray: async () => [],
+    }))
+  })
 }
 
 export function sessionCookie(

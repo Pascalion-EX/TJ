@@ -1,5 +1,6 @@
 import { t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { api } from '../lib/api.js'
@@ -80,7 +81,7 @@ export default function CustomerHandoff({ taskId }) {
           aria-labelledby="customer-handoff-job"
         >
           <h2 id="customer-handoff-job" dir="auto">
-            {data.title}
+            {jobTitleLabel(data.title)}
           </h2>
           {confirmation?.confirmedAt ? (
             <CustomerConfirmation confirmation={confirmation} />

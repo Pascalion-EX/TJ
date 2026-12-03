@@ -1,5 +1,6 @@
 import { t } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import { useState } from 'react'
 import PortalModal from './PortalModal.jsx'
 import { INSTALLATION_TEXT_FIELDS } from '../../../shared/installation-report.js'
@@ -37,7 +38,7 @@ export default function EquipmentCompletionForm({
     <PortalModal
       title={
         smallHorsepower
-          ? t('Small horsepower devices completion report')
+          ? t('Device completion report')
           : t('Installation completion report')
       }
       id={
@@ -50,7 +51,7 @@ export default function EquipmentCompletionForm({
     >
       <p className="muted report-intro">
         {t('Complete the report for ')}
-        {task.title}
+        {jobTitleLabel(task.title)}
         {smallHorsepower
           ? t(
               ' to finish this job, then share the QR code with the customer to review and confirm the report.',

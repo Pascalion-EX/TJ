@@ -8,12 +8,13 @@ import { navigate } from '../lib/navigation.js'
 import { canAccessPortal, homePortal, portals } from '../lib/portal.js'
 import PortalLink from '../components/PortalLink.jsx'
 import PortalFrame from '../components/PortalFrame.jsx'
-import ModeratorCalendar from './ModeratorCalendar.jsx'
+import ModeratorCalendar, { AvailabilityPage } from './ModeratorCalendar.jsx'
 import AdminPage from './AdminPage.jsx'
 import PortalLogin from './PortalLogin.jsx'
 import StatisticsPage from './StatisticsPage.jsx'
 import EmployeeTasks from './EmployeeTasks.jsx'
 import CustomerHandoff from './CustomerHandoff.jsx'
+import UserDirectory from './UserDirectory.jsx'
 import './admin.css'
 const TrackingPage = lazy(() => import('./TrackingPage.jsx'))
 
@@ -29,11 +30,12 @@ function Redirect({ to }) {
 function ProtectedPortal({ portal, children }) {
   useLanguage()
 
-  const { session, setSession, clearSession } = useAuth()
+  const { session, setSession, clearSession, refreshAccess } = useAuth()
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const userId = session.user._id
   const key = `${portal.path}:${userId}:${attempt}`
+  const access = canAccessPortal(session.user, portal)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -55,15 +57,17 @@ function ProtectedPortal({ portal, children }) {
         if (controller.signal.aborted) return
         if (error.status === 401)
           clearSession('Please sign in again to continue.')
-        else
+        else {
+          if (error.status === 403) void refreshAccess()
           setResult({
             key,
             status: error.status === 403 ? 'denied' : 'error',
             message: error.message,
           })
+        }
       })
     return () => controller.abort()
-  }, [portal, userId, key, setSession, clearSession])
+  }, [portal, userId, key, access, setSession, clearSession, refreshAccess])
 
   if (result?.key !== key) {
     return (
@@ -73,19 +77,16 @@ function ProtectedPortal({ portal, children }) {
       </div>
     )
   }
-  if (result.status === 'allowed') return children
+  if (result.status === 'allowed' && access) return children
+  const unavailable = result.status === 'error'
   return (
     <PortalFrame>
       <main className="role-portal-content portal-access-message">
-        <h1>
-          {result.status === 'denied'
-            ? t('Access denied')
-            : t('Portal unavailable')}
-        </h1>
+        <h1>{unavailable ? t('Portal unavailable') : t('Access denied')}</h1>
         <p className="muted" role="alert">
-          {result.status === 'denied'
-            ? t('You do not have permission to open this portal.')
-            : t(result.message)}
+          {unavailable
+            ? t(result.message)
+            : t('You do not have permission to open this portal.')}
         </p>
         <div className="portal-message-actions">
           <PortalLink
@@ -94,7 +95,7 @@ function ProtectedPortal({ portal, children }) {
           >
             {t('Go to my portal')}
           </PortalLink>
-          {result.status === 'error' && (
+          {unavailable && (
             <button
               className="secondary-button"
               onClick={() => setAttempt((value) => value + 1)}
@@ -136,13 +137,32 @@ export default function PortalApp({ path, completionTaskId }) {
             <TrackingPage />
           </Suspense>
         </PortalFrame>
-      ) : portal.path === '/admin/statistics' ? (
+      ) : ['/admin/statistics', '/statistics'].includes(portal.path) ? (
         <StatisticsPage />
-      ) : portal.role === 'Admin' ? (
+      ) : portal.path === '/admin' ? (
         <AdminPage />
-      ) : portal.role === 'Moderator' ? (
+      ) : portal.path === '/mod' ? (
         <PortalFrame>
           <ModeratorCalendar />
+        </PortalFrame>
+      ) : portal.path === '/availability' ? (
+        <PortalFrame>
+          <AvailabilityPage />
+        </PortalFrame>
+      ) : portal.path === '/directory' ? (
+        <PortalFrame>
+          <UserDirectory />
+        </PortalFrame>
+      ) : portal.path === '/workspace' ? (
+        <PortalFrame>
+          <main className="role-portal-content portal-access-message">
+            <h1>{t('Workspace')}</h1>
+            <p className="muted">
+              {t(
+                'Your role has no workspace permissions yet. Contact a Director for access.',
+              )}
+            </p>
+          </main>
         </PortalFrame>
       ) : (
         <PortalFrame>

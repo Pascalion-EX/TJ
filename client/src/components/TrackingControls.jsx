@@ -229,7 +229,7 @@ export default function TrackingControls({ task }) {
       </div>
       <p>
         {t(
-          'Share your location with Admins, Moderators, and Upper employees during this job. Location history is kept for 30 days. You can stop sharing at any time.',
+          'Share your location with Directors, Moderators, and Upper employees during this job. Location history is kept for 30 days. You can stop sharing at any time.',
         )}
       </p>
       <p className="muted">

@@ -1,4 +1,6 @@
-import User, { USER_ROLES } from '../models/user.model.js'
+import User from '../models/user.model.js'
+import { accountRole } from '../../../shared/roles.js'
+import { sessionProfile } from '../services/role-permission.service.js'
 import {
   clearSessionCookie,
   setSessionCookie,
@@ -32,14 +34,16 @@ export async function login(req, res) {
       .status(401)
       .json({ message: 'The username or password is incorrect.' })
   }
-  if (user.roles?.length !== 1 || !USER_ROLES.includes(user.roles[0])) {
+  if (!accountRole(user)) {
     return res.status(403).json({
-      message: 'Your account must have exactly one role. Contact your Admin.',
+      message:
+        'Your account must have exactly one role. Contact your Director.',
     })
   }
+  const profile = await sessionProfile(user)
   setSessionCookie(res, user)
   req.user = user
-  res.json({ user })
+  res.json({ user: profile })
 }
 
 export function logout(_req, res) {
@@ -48,6 +52,6 @@ export function logout(_req, res) {
   res.status(204).end()
 }
 
-export function getSession(req, res) {
-  res.json({ user: req.user })
+export async function getSession(req, res) {
+  res.json({ user: await sessionProfile(req.user) })
 }

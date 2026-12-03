@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { EmployeeWorkContext } from '../lib/employee-work.js'
+import { hasRole } from '../../../shared/roles.js'
+import {
+  canSeeAssignedJobs,
+  permissionsFor,
+} from '../../../shared/role-permissions.js'
 import { navigate, usePathname } from '../lib/navigation.js'
 import {
   customerHandoffTaskId,
@@ -9,27 +20,34 @@ import {
 } from '../lib/customer-review.js'
 
 export default function EmployeeWorkProvider({ children }) {
-  const { session, clearSession, signOut } = useAuth()
+  const { session, clearSession, refreshAccess } = useAuth()
   const path = usePathname()
   const user = session?.user
-  const enabled = Boolean(
+  const userId =
     user &&
     !customerReviewTaskId(path) &&
-    (user.roles[0] === 'Employess' ||
-      (user.roles[0] === 'Admin' &&
-        (path === '/employee' || customerHandoffTaskId(path)))),
-  )
-  const userId = enabled ? user._id : ''
-  const currentUser = useRef(userId)
-  currentUser.current = userId
+    (!hasRole(user) || path === '/employee' || customerHandoffTaskId(path))
+      ? user._id
+      : ''
+  const assigned = Boolean(user && canSeeAssignedJobs(permissionsFor(user)))
+  const scope = userId ? `${userId}:${assigned}` : ''
+  const currentScope = useRef(scope)
+  useLayoutEffect(() => {
+    currentScope.current = scope
+  }, [scope])
   const [snapshot, setSnapshot] = useState(null)
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const busyRef = useRef(false)
   const loadController = useRef(null)
-  const ready = Boolean(userId && snapshot?.userId === userId)
+  const ready = Boolean(scope && snapshot?.scope === scope)
   const tasks = ready ? snapshot.tasks || [] : []
+  const activeTask =
+    userId && snapshot?.userId === userId
+      ? snapshot.tasks.find((task) => task.status === 'in_progress')
+      : undefined
+  const enabled = Boolean(userId && (assigned || activeTask))
 
   const refresh = useCallback(() => {
     if (!busyRef.current) setRevision((value) => value + 1)
@@ -38,40 +56,50 @@ export default function EmployeeWorkProvider({ children }) {
     (error) => {
       if (error.status === 401)
         clearSession('Please sign in again to continue.')
-      else if (error.status === 403)
-        void signOut('Your access has changed. Please sign in again.')
+      else if (error.status === 403) void refreshAccess()
     },
-    [clearSession, signOut],
+    [clearSession, refreshAccess],
   )
 
   useEffect(() => {
-    if (!userId || busyRef.current) return
+    if (!scope || busyRef.current) return
     const controller = new AbortController()
     loadController.current = controller
-    api('/employee/tasks', { signal: controller.signal, cache: 'no-store' })
+    api(assigned ? '/employee/tasks' : '/employee/tasks/active', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
       .then(({ tasks }) => {
         if (!controller.signal.aborted)
-          setSnapshot({ userId, revision, tasks, error: '' })
+          setSnapshot({ scope, userId, revision, tasks, error: '' })
       })
       .catch((error) => {
         if (controller.signal.aborted) return
         sessionError(error)
         setSnapshot((previous) => ({
+          scope,
           userId,
           revision,
           error: error.message,
-          tasks: previous?.userId === userId ? previous.tasks : [],
+          tasks:
+            previous?.userId !== userId
+              ? []
+              : previous.scope === scope && error.status !== 403
+                ? previous.tasks
+                : previous.tasks.filter(
+                    (task) => task.status === 'in_progress',
+                  ),
         }))
       })
     return () => controller.abort()
-  }, [userId, revision, sessionError])
+  }, [userId, scope, assigned, revision, sessionError])
 
   useEffect(() => {
     if (!userId) return
     const update = () => {
       if (document.visibilityState === 'visible') refresh()
     }
-    const timer = window.setInterval(update, 10000)
+    const timer = enabled ? window.setInterval(update, 10000) : undefined
     window.addEventListener('focus', update)
     document.addEventListener('visibilitychange', update)
     return () => {
@@ -79,7 +107,7 @@ export default function EmployeeWorkProvider({ children }) {
       window.removeEventListener('focus', update)
       document.removeEventListener('visibilitychange', update)
     }
-  }, [userId, refresh])
+  }, [userId, enabled, refresh])
 
   async function act(task, action, completion) {
     if (busyRef.current) return
@@ -104,18 +132,26 @@ export default function EmployeeWorkProvider({ children }) {
           body: JSON.stringify({ action, version: task.version || 0 }),
         }
       }
-      const { tasks } = await api(`/employee/tasks/${task._id}/action`, {
-        method: 'POST',
-        ...request,
-      })
-      if (currentUser.current !== userId) return
-      setSnapshot({ userId, revision, tasks, error: '' })
+      const { tasks, assignedJobsVisible } = await api(
+        `/employee/tasks/${task._id}/action`,
+        {
+          method: 'POST',
+          ...request,
+        },
+      )
+      if (currentScope.current !== scope) return
+      setSnapshot({ scope, userId, revision, tasks, error: '' })
+      if (assigned && !assignedJobsVisible) void refreshAccess()
       navigate(
-        completion ? `/employee/confirmation/${task._id}` : '/employee',
+        !assignedJobsVisible
+          ? '/'
+          : completion
+            ? `/employee/confirmation/${task._id}`
+            : '/employee',
         { replace: true },
       )
     } catch (error) {
-      if (currentUser.current !== userId) return
+      if (currentScope.current !== scope) return
       sessionError(error)
       setActionError(error.message)
       // An interrupted response may follow a committed update. Re-read the
@@ -124,6 +160,7 @@ export default function EmployeeWorkProvider({ children }) {
     } finally {
       busyRef.current = false
       setBusy(false)
+      if (currentScope.current !== scope) refresh()
     }
   }
 
@@ -132,7 +169,7 @@ export default function EmployeeWorkProvider({ children }) {
       value={{
         enabled,
         tasks,
-        activeTask: tasks.find((task) => task.status === 'in_progress'),
+        activeTask,
         loading: enabled && !ready,
         refreshing: enabled && (!ready || snapshot.revision !== revision),
         error: ready ? snapshot.error : '',

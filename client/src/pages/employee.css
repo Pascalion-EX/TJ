@@ -47,7 +47,7 @@
 .employee-task-list-heading h2,
 .employee-task-card h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
@@ -87,11 +87,11 @@
 }
 .employee-task-card-heading h2 {
   line-height: 1.5;
-  font-size: 22px;
+  font-size: 1.5rem;
 }
 .employee-task-card .eyebrow {
   color: #8b9c76;
-  font-size: 10px;
+  font-size: var(--font-caption);
   margin: 0 0 12px;
 }
 .employee-task-placeholder {
@@ -113,7 +113,7 @@
 .employee-task-placeholder .muted {
   max-width: 290px;
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: var(--font-ui);
   line-height: 1.8;
 }
 .employee-task-info {
@@ -124,14 +124,14 @@
   padding: 26px 24px;
 }
 .employee-task-info dt {
-  font-size: 11px;
+  font-size: var(--font-label);
   color: #859178;
   margin-bottom: 8px;
 }
 .employee-task-info dd {
   margin: 0;
   color: #3d5038;
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -159,13 +159,13 @@
   width: 100%;
   border-collapse: collapse;
   text-align: start;
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .employee-task-table thead th {
   background: #f8faf5;
   color: #536653;
   text-align: start;
-  font-size: 12px;
+  font-size: var(--font-ui);
   font-weight: 600;
   padding: 13px 18px;
 }
@@ -217,7 +217,7 @@
 }
 .employee-task-table td > span {
   display: block;
-  font-size: 11px;
+  font-size: var(--font-label);
   margin-top: 6px;
   color: #536653;
   line-height: 1.6;
@@ -226,7 +226,7 @@
 .employee-task-error {
   padding: 38px 24px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--font-ui);
   color: #8b987d;
   line-height: 1.8;
   margin: 0;
@@ -238,7 +238,7 @@
   height: 28px;
 }
 .employee-task-message h3 {
-  font-size: 14px;
+  font-size: var(--font-reading);
   color: #5e7051;
   font-weight: 550;
   margin: 0;
@@ -255,7 +255,7 @@
   padding: 15px 20px;
   border-top: 1px solid var(--line);
   color: #536653;
-  font-size: 11px;
+  font-size: var(--font-label);
 }
 .employee-task-timezone svg {
   width: 13px;

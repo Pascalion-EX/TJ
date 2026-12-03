@@ -4,9 +4,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { hasRole } from '../../../shared/roles.js'
+import { permissionsFor } from '../../../shared/role-permissions.js'
 import {
-  INTERNAL_TASK_SUBTYPES,
+  calculateJobPayment,
+  isJobCost,
+  MAX_JOB_COST,
+} from '../../../shared/job-payment.js'
+import {
+  FIXING_MAINTENANCE_TYPES,
+  JOB_TITLES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  taskTypeOptions,
 } from '../../../shared/tasks.js'
 import {
   calendarTime,
@@ -15,11 +23,11 @@ import {
   eventOnDay,
   eventTimeLabel,
   INPUT_FORMAT,
+  jobTitleLabel,
   monthDays,
   slotRange,
   taskAddressUrl,
   taskTypeLabel,
-  TASK_TYPES,
 } from '../lib/calendar.js'
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
@@ -48,7 +56,12 @@ function TaskAddress({ address }) {
   )
 }
 
-function useAvailability(slot, revision, onError) {
+function useAvailability(
+  slot,
+  revision,
+  onError,
+  { enabled = true, includeJobPayment = false } = {},
+) {
   let range, validationError
   try {
     range = slotRange(slot)
@@ -60,10 +73,12 @@ function useAvailability(slot, revision, onError) {
   const startAt = range?.startAt
   const endAt = range?.endAt
   useEffect(() => {
-    if (!startAt || !endAt) return
+    if (!enabled || !startAt || !endAt) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      api(`/mod/availability?${new URLSearchParams({ startAt, endAt })}`, {
+      const query = new URLSearchParams({ startAt, endAt })
+      if (includeJobPayment) query.set('jobPayment', 'true')
+      api(`/mod/availability?${query}`, {
         signal: controller.signal,
         cache: 'no-store',
       })
@@ -81,12 +96,18 @@ function useAvailability(slot, revision, onError) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [startAt, endAt, key, revision, onError])
+  }, [startAt, endAt, key, revision, onError, enabled, includeJobPayment])
   if (validationError)
     return { loading: false, error: validationError, available: [], busy: [] }
   if (result?.key !== key) return { loading: true, available: [], busy: [] }
   return { loading: false, available: [], busy: [], ...result }
 }
+
+const paymentAmount = (amount) =>
+  formatNumber(amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const paymentRate = (percentage) =>
+  formatNumber(percentage / 100, { style: 'percent' })
 
 function TimeFields({ slot, onChange, disabled = false, prefix = '' }) {
   useLanguage()
@@ -128,21 +149,33 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   const [employeeId, setEmployeeId] = useState(initial.employeeId || '')
   const [title, setTitle] = useState('')
   const [type, setType] = useState('')
-  const [internalSubtype, setInternalSubtype] = useState('')
+  const [maintenanceType, setMaintenanceType] = useState('')
   const [customJobDescription, setCustomJobDescription] = useState('')
   const [address, setAddress] = useState('')
+  const [baseCost, setBaseCost] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
-  const availability = useAvailability(slot, revision, onSessionError)
-  const employeeAvailable = availability.available.some(
+  const availability = useAvailability(slot, revision, onSessionError, {
+    includeJobPayment: true,
+  })
+  const employee = availability.available.find(
     (employee) => employee._id === employeeId,
   )
+  const payment =
+    employee && baseCost !== '' && isJobCost(Number(baseCost))
+      ? calculateJobPayment(
+          Number(baseCost),
+          employee.monthlyJobCount >= employee.jobsPerMonth
+            ? employee.extraPaymentPercentage
+            : 0,
+        )
+      : null
 
   async function submit(event) {
     event.preventDefault()
-    if (!employeeAvailable) {
+    if (!employee) {
       setError('Choose an employee who is available for the entire event.')
       return
     }
@@ -153,15 +186,15 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
         title,
         type,
         address,
+        baseCost: Number(baseCost),
         notes,
         employeeId,
         ...slotRange(slot),
       }
-      if (type === 'Internal') {
-        body.internalSubtype = internalSubtype
-        if (internalSubtype === 'custom' && customJobDescription.trim())
-          body.customJobDescription = customJobDescription.trim()
-      }
+      if (type === 'custom' && customJobDescription.trim())
+        body.customJobDescription = customJobDescription.trim()
+      if (type === 'Fixing' && maintenanceType)
+        body.maintenanceType = maintenanceType
       const { event } = await api('/mod/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -188,69 +221,79 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
         <fieldset className="user-fields" disabled={busy}>
           <label>
             {t('Job title')}
-            <input
-              dir="auto"
+            <select
+              name="title"
               autoFocus
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              required
-              maxLength={140}
-              placeholder={t('e.g. Equipment installation')}
-            />
-          </label>
-          <label>
-            {t('Task type')}
-            <select
-              value={type}
-              onChange={(event) => setType(event.target.value)}
+              onChange={(event) => {
+                setTitle(event.target.value)
+                setType('')
+                setMaintenanceType('')
+                setCustomJobDescription('')
+              }}
               required
             >
-              <option value="">{t('Choose a task type')}</option>
-              {TASK_TYPES.map((taskType) => (
-                <option key={taskType} value={taskType}>
-                  {t(taskType)}
+              <option value="">{t('Choose a job title')}</option>
+              {JOB_TITLES.map((title) => (
+                <option key={title} value={title}>
+                  {jobTitleLabel(title)}
                 </option>
               ))}
             </select>
           </label>
-          {type === 'Internal' && (
-            <>
-              <label>
-                {t('Internal job subtype')}
-                <select
-                  name="internalSubtype"
-                  value={internalSubtype}
-                  onChange={(event) => setInternalSubtype(event.target.value)}
-                  required
-                >
-                  <option value="">
-                    {t('Choose an Internal job subtype')}
-                  </option>
-                  {Object.entries(INTERNAL_TASK_SUBTYPES).map(
-                    ([value, label]) => (
-                      <option key={value} value={value}>
-                        {t(label)}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-              {internalSubtype === 'custom' && (
-                <label>
-                  {t('Custom job description (optional)')}
-                  <textarea
-                    name="customJobDescription"
-                    dir="auto"
-                    value={customJobDescription}
-                    onChange={(event) =>
-                      setCustomJobDescription(event.target.value)
-                    }
-                    maxLength={MAX_CUSTOM_JOB_DESCRIPTION_LENGTH}
-                    rows={3}
-                  />
-                </label>
-              )}
-            </>
+          <label>
+            {t('Task type')}
+            <select
+              name="type"
+              value={type}
+              onChange={(event) => {
+                setType(event.target.value)
+                setMaintenanceType('')
+              }}
+              disabled={!title}
+              required
+            >
+              <option value="">{t('Choose a task type')}</option>
+              {Object.entries(taskTypeOptions(title)).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {type === 'Fixing' && (
+            <label>
+              {t('Maintenance type (optional)')}
+              <select
+                name="maintenanceType"
+                value={maintenanceType}
+                onChange={(event) => setMaintenanceType(event.target.value)}
+              >
+                <option value="">{t('Choose a maintenance type')}</option>
+                {Object.entries(FIXING_MAINTENANCE_TYPES).map(
+                  ([value, label]) => (
+                    <option key={value} value={value}>
+                      {t(label)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          )}
+          {type === 'custom' && (
+            <label>
+              {t('Custom job description (optional)')}
+              <textarea
+                name="customJobDescription"
+                dir="auto"
+                value={customJobDescription}
+                onChange={(event) =>
+                  setCustomJobDescription(event.target.value)
+                }
+                maxLength={MAX_CUSTOM_JOB_DESCRIPTION_LENGTH}
+                rows={3}
+              />
+            </label>
           )}
           <label>
             {t('Address')}
@@ -323,7 +366,7 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             !availability.busy.length && (
               <p className="field-hint">
                 {t(
-                  'No employees yet. An Admin can create an Employee account in the Admin panel.',
+                  'No employees yet. A Director can create an Employee account in the Director panel.',
                 )}
               </p>
             )}
@@ -334,12 +377,54 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
                 <p key={employee._id}>
                   {employee.publicName}:{' '}
                   {events
-                    .map((event) => `${event.title} (${eventTimeLabel(event)})`)
+                    .map(
+                      (event) =>
+                        `${jobTitleLabel(event.title)} (${eventTimeLabel(event)})`,
+                    )
                     .join(', ')}
                 </p>
               ))}
             </div>
           )}
+          <label>
+            {t('Base job cost')}
+            <input
+              name="baseCost"
+              type="number"
+              min={0}
+              max={MAX_JOB_COST}
+              step="0.01"
+              value={baseCost}
+              onChange={(event) => setBaseCost(event.target.value)}
+              required
+            />
+          </label>
+          <div className="job-payment-preview" aria-live="polite">
+            {employee?.extraPaymentPercentage > 0 && (
+              <p>
+                {t('{count} assigned this month · {limit} before extra pay', {
+                  count: formatNumber(employee.monthlyJobCount),
+                  limit: formatNumber(employee.jobsPerMonth),
+                })}
+              </p>
+            )}
+            {payment && (
+              <dl>
+                <div>
+                  <dt>
+                    {t('Extra payment ({percentage})', {
+                      percentage: paymentRate(payment.extraPaymentPercentage),
+                    })}
+                  </dt>
+                  <dd>{paymentAmount(payment.extraPayment)}</dd>
+                </div>
+                <div>
+                  <dt>{t('Estimated total to pay')}</dt>
+                  <dd>{paymentAmount(payment.totalPayment)}</dd>
+                </div>
+              </dl>
+            )}
+          </div>
           <label>
             {t('Notes (optional)')}
             <textarea
@@ -380,7 +465,7 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
             disabled={
               busy ||
               availability.loading ||
-              !employeeAvailable ||
+              !employee ||
               Boolean(availability.error)
             }
           >
@@ -392,7 +477,14 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   )
 }
 
-function EventDetails({ event, onClose, onDeleted, onSessionError }) {
+function EventDetails({
+  event,
+  onClose,
+  onDeleted,
+  onSessionError,
+  seeAvailability,
+  canCancel,
+}) {
   useLanguage()
 
   const [busy, setBusy] = useState(false)
@@ -408,7 +500,9 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
       numberingSystem: 'latn',
     }),
   }
-  const availability = useAvailability(slot, 0, onSessionError)
+  const availability = useAvailability(slot, 0, onSessionError, {
+    enabled: seeAvailability,
+  })
   async function cancel() {
     setBusy(true)
     setError('')
@@ -423,7 +517,11 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
     }
   }
   return (
-    <PortalModal title={event.title} busy={busy} onClose={onClose}>
+    <PortalModal
+      title={jobTitleLabel(event.title)}
+      busy={busy}
+      onClose={onClose}
+    >
       <dl className="event-details">
         <div>
           <dt>{t('Status')}</dt>
@@ -498,6 +596,26 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
             {calendarTime(event.endAt).toFormat('cccc, d LLLL yyyy · HH:mm')}
           </dd>
         </div>
+        {event.payment && (
+          <>
+            <div>
+              <dt>{t('Base job cost')}</dt>
+              <dd>{paymentAmount(event.payment.baseCost)}</dd>
+            </div>
+            <div>
+              <dt>
+                {t('Extra payment ({percentage})', {
+                  percentage: paymentRate(event.payment.extraPaymentPercentage),
+                })}
+              </dt>
+              <dd>{paymentAmount(event.payment.extraPayment)}</dd>
+            </div>
+            <div>
+              <dt>{t('Total to pay')}</dt>
+              <dd>{paymentAmount(event.payment.totalPayment)}</dd>
+            </div>
+          </>
+        )}
         {event.notes && (
           <div>
             <dt>{t('Notes')}</dt>
@@ -509,26 +627,28 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
         report={event.completionReport}
         confirmation={event.customerConfirmation}
       />
-      <div className="detail-availability">
-        <strong>{t('Other employees available at this time')}</strong>
-        {availability.loading ? (
-          <p role="status">{t('Checking availability…')}</p>
-        ) : availability.error ? (
-          <p role="alert">{t(availability.error)}</p>
-        ) : (
-          <p>
-            {availability.available
-              .map((employee) => employee.publicName)
-              .join(', ') || t('No other employees are available.')}
-          </p>
-        )}
-      </div>
+      {seeAvailability && (
+        <div className="detail-availability">
+          <strong>{t('Other employees available at this time')}</strong>
+          {availability.loading ? (
+            <p role="status">{t('Checking availability…')}</p>
+          ) : availability.error ? (
+            <p role="alert">{t(availability.error)}</p>
+          ) : (
+            <p>
+              {availability.available
+                .map((employee) => employee.publicName)
+                .join(', ') || t('No other employees are available.')}
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <p className="admin-alert error" role="alert">
           {t(error)}
         </p>
       )}
-      {confirm && (
+      {canCancel && confirm && (
         <p className="cancel-question">
           {t('Cancel this event and free the employee’s time?')}
         </p>
@@ -537,25 +657,191 @@ function EventDetails({ event, onClose, onDeleted, onSessionError }) {
         <button className="secondary-button" disabled={busy} onClick={onClose}>
           {t('Close')}
         </button>
-        {confirm ? (
-          <button
-            className="danger-button"
-            disabled={busy || event.status === 'in_progress'}
-            onClick={cancel}
-          >
-            {busy ? t('Cancelling…') : t('Yes, cancel event')}
-          </button>
-        ) : (
-          <button
-            className="text-button danger-text"
-            disabled={event.status === 'in_progress'}
-            onClick={() => setConfirm(true)}
-          >
-            {t('Cancel event')}
-          </button>
-        )}
+        {canCancel &&
+          (confirm ? (
+            <button
+              className="danger-button"
+              disabled={busy || event.status === 'in_progress'}
+              onClick={cancel}
+            >
+              {busy ? t('Cancelling…') : t('Yes, cancel event')}
+            </button>
+          ) : (
+            <button
+              className="text-button danger-text"
+              disabled={event.status === 'in_progress'}
+              onClick={() => setConfirm(true)}
+            >
+              {t('Cancel event')}
+            </button>
+          ))}
       </div>
     </PortalModal>
+  )
+}
+
+function AvailabilityPanel({
+  slot,
+  onSlotChange,
+  revision,
+  onRetry,
+  onError,
+  onAssign,
+  onDetails,
+  standalone = false,
+}) {
+  useLanguage()
+  const availability = useAvailability(slot, revision, onError)
+  const Heading = standalone ? 'h1' : 'h2'
+  return (
+    <aside
+      className="availability-card"
+      id="team-availability"
+      tabIndex={-1}
+      aria-labelledby="availability-title"
+    >
+      <div className="availability-heading">
+        <span className="availability-symbol">
+          <Icon name="users" />
+        </span>
+        <div>
+          <Heading id="availability-title">{t('Team availability')}</Heading>
+          <p className="muted">{t('Find someone for this time.')}</p>
+        </div>
+      </div>
+      <TimeFields slot={slot} onChange={onSlotChange} prefix="Availability " />
+      <p className="availability-rule">
+        {t(
+          'Availability is based on scheduled jobs. All times are Cairo time.',
+        )}
+      </p>
+      {availability.loading ? (
+        <p className="availability-loading" role="status">
+          {t('Checking employees…')}
+        </p>
+      ) : availability.error ? (
+        <div className="admin-alert error" role="alert">
+          {t(availability.error)}
+          <button className="text-button" onClick={onRetry}>
+            {t('Retry')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="availability-section-label">
+            <span className="status-dot" />
+            {t('Available')}
+            <span>{availability.available.length}</span>
+          </div>
+          {availability.available.length ? (
+            availability.available.map((employee) => (
+              <div className="availability-person" key={employee._id}>
+                <span className={`avatar ${employeeTone(employee._id)}`}>
+                  {employee.publicName.slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <strong>{employee.publicName}</strong>
+                  <span>{t('Free for the full time slot')}</span>
+                </div>
+                {onAssign && (
+                  <button
+                    className="text-button assign-button"
+                    onClick={() => onAssign(employee._id)}
+                    aria-label={t('Assign {publicName}', {
+                      publicName: employee.publicName,
+                    })}
+                  >
+                    {t('Assign')}
+                    <Icon name="plus" />
+                  </button>
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="availability-empty">
+              {t('No employees available for this time.')}
+            </p>
+          )}
+          <div className="availability-section-label busy-label">
+            <span className="status-dot" />
+            {t('Already on a job')}
+            <span>{availability.busy.length}</span>
+          </div>
+          {availability.busy.length ? (
+            availability.busy.map(({ employee, events }) => (
+              <div className="busy-person" key={employee._id}>
+                <div className="availability-person">
+                  <span className={`avatar ${employeeTone(employee._id)}`}>
+                    {employee.publicName.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <strong>{employee.publicName}</strong>
+                    <span>{t('Busy during this time')}</span>
+                  </div>
+                  <span className="busy-tag">{t('Busy')}</span>
+                </div>
+                {onDetails && events.length > 0 && (
+                  <div className="busy-jobs">
+                    {events.map((event) => (
+                      <div key={event._id}>
+                        <button onClick={() => onDetails(event)}>
+                          <strong>{jobTitleLabel(event.title)}</strong>
+                          <TaskStatus status={event.status} />
+                          <span>
+                            {eventTimeLabel(event)}
+                            {event.type && ` · ${taskTypeLabel(event)}`}
+                          </span>
+                        </button>
+                        <TaskAddress address={event.address} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="availability-empty">{t('No overlapping jobs.')}</p>
+          )}
+          {!availability.available.length && !availability.busy.length && (
+            <p className="availability-rule">
+              {t('A Director can add Employee accounts in the Director panel.')}
+            </p>
+          )}
+        </>
+      )}
+    </aside>
+  )
+}
+
+function useCalendarAccessError() {
+  const { clearSession, refreshAccess } = useAuth()
+  return useCallback(
+    (error) => {
+      if (error.status === 401)
+        clearSession('Please sign in again to continue.')
+      else if (error.status === 403) void refreshAccess()
+    },
+    [clearSession, refreshAccess],
+  )
+}
+
+export function AvailabilityPage() {
+  const [slot, setSlot] = useState(() => daySlot(calendarTime().toISODate()))
+  const [revision, setRevision] = useState(0)
+  const onError = useCalendarAccessError()
+  useEffect(() => setPageTitle('TJ | Team availability'), [])
+
+  return (
+    <main className="scheduler standalone-availability">
+      <AvailabilityPanel
+        slot={slot}
+        onSlotChange={setSlot}
+        revision={revision}
+        onRetry={() => setRevision((value) => value + 1)}
+        onError={onError}
+        standalone
+      />
+    </main>
   )
 }
 
@@ -571,9 +857,11 @@ export default function ModeratorCalendar() {
   const [snapshot, setSnapshot] = useState(null)
   const [editor, setEditor] = useState(null)
   const [details, setDetails] = useState(null)
-  const [notice, setNotice] = useState('')
-  const { session, clearSession, signOut } = useAuth()
-  const canCreate = hasRole(session.user, 'Moderator')
+  const [notice, setNotice] = useState(null)
+  const { session } = useAuth()
+  const { seeAvailability } = permissionsFor(session.user)
+  const canCreate = seeAvailability && hasRole(session.user, 'Moderator')
+  const canCancel = hasRole(session.user, 'Moderator', 'upperEmployee')
   const visibleMonth = calendarTime(selectedDay).startOf('month')
   const days = monthDays(selectedDay)
   const from = days[0].toUTC().toISO()
@@ -606,15 +894,7 @@ export default function ModeratorCalendar() {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  const onSessionError = useCallback(
-    (error) => {
-      if (error.status === 401)
-        clearSession('Please sign in again to continue.')
-      else if (error.status === 403)
-        void signOut('Your access has changed. Please sign in again.')
-    },
-    [clearSession, signOut],
-  )
+  const onSessionError = useCalendarAccessError()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -629,7 +909,11 @@ export default function ModeratorCalendar() {
         if (!controller.signal.aborted) {
           onSessionError(error)
           setSnapshot((previous) => ({
-            ...(previous?.from === from && previous?.to === to ? previous : {}),
+            ...(error.status !== 403 &&
+            previous?.from === from &&
+            previous?.to === to
+              ? previous
+              : {}),
             key,
             from,
             to,
@@ -639,12 +923,6 @@ export default function ModeratorCalendar() {
       })
     return () => controller.abort()
   }, [from, to, key, onSessionError])
-  const availability = useAvailability(
-    slot,
-    `${revision}:${poll}`,
-    onSessionError,
-  )
-
   function selectDay(day, { keepMonthOpen = false } = {}) {
     if (!keepMonthOpen) setMonthExpanded(false)
     setSelectedDay(day)
@@ -669,7 +947,7 @@ export default function ModeratorCalendar() {
     })
     setEditor(null)
     setRevision((value) => value + 1)
-    setNotice(`${event.title} scheduled for ${event.employee.publicName}.`)
+    setNotice({ event })
   }
 
   return (
@@ -706,11 +984,31 @@ export default function ModeratorCalendar() {
       </div>
       {notice && (
         <div className="admin-alert success" role="status">
-          {t(notice)}
+          <div>
+            {notice.cancelled
+              ? t(
+                  '{title} cancelled. The employee’s time is available again.',
+                  {
+                    title: jobTitleLabel(notice.event.title),
+                  },
+                )
+              : t('{title} scheduled for {publicName}.', {
+                  title: jobTitleLabel(notice.event.title),
+                  publicName: notice.event.employee.publicName,
+                })}
+            {!notice.cancelled && notice.event.payment && (
+              <div>
+                {t('{amount} extra payment · {total} total to pay', {
+                  amount: paymentAmount(notice.event.payment.extraPayment),
+                  total: paymentAmount(notice.event.payment.totalPayment),
+                })}
+              </div>
+            )}
+          </div>
           <button
             className="icon-button"
             aria-label={t('Dismiss notification')}
-            onClick={() => setNotice('')}
+            onClick={() => setNotice(null)}
           >
             <Icon name="close" />
           </button>
@@ -851,7 +1149,7 @@ export default function ModeratorCalendar() {
                               className={`calendar-job ${employeeTone(event.employee._id)}`}
                               key={event._id}
                               aria-label={t('View {title}, {publicName}', {
-                                title: event.title,
+                                title: jobTitleLabel(event.title),
                                 publicName: event.employee.publicName,
                               })}
                               onClick={() => {
@@ -867,7 +1165,7 @@ export default function ModeratorCalendar() {
                                     )
                                   : '↳'}
                               </span>
-                              <strong>{event.title}</strong>
+                              <strong>{jobTitleLabel(event.title)}</strong>
                             </button>
                           ))}
                           {jobs.length > 2 && (
@@ -898,12 +1196,14 @@ export default function ModeratorCalendar() {
                 <h2 id="agenda-title">
                   {calendarTime(selectedDay).toFormat('cccc, d LLLL')}
                 </h2>
-                <a
-                  className="calendar-availability-link"
-                  href="#team-availability"
-                >
-                  {t('Check team availability')}
-                </a>
+                {seeAvailability && (
+                  <a
+                    className="calendar-availability-link"
+                    href="#team-availability"
+                  >
+                    {t('Check team availability')}
+                  </a>
+                )}
               </div>
               <span className="count-badge">
                 {selectedEvents.length}{' '}
@@ -927,7 +1227,7 @@ export default function ModeratorCalendar() {
                       className={`agenda-marker ${employeeTone(event.employee._id)}`}
                     />
                     <span className="agenda-event-body">
-                      <strong>{event.title}</strong>
+                      <strong>{jobTitleLabel(event.title)}</strong>
                       <TaskStatus status={event.status} />
                       <span>
                         {eventTimeLabel(event)} · {event.employee.publicName}
@@ -955,127 +1255,21 @@ export default function ModeratorCalendar() {
             )}
           </section>
         </div>
-        <aside
-          className="availability-card"
-          id="team-availability"
-          tabIndex={-1}
-          aria-labelledby="availability-title"
-        >
-          <div className="availability-heading">
-            <span className="availability-symbol">
-              <Icon name="users" />
-            </span>
-            <div>
-              <h2 id="availability-title">{t('Team availability')}</h2>
-              <p className="muted">{t('Find someone for this time.')}</p>
-            </div>
-          </div>
-          <TimeFields slot={slot} onChange={setSlot} prefix="Availability " />
-          <p className="availability-rule">
-            {t(
-              'Availability is based on scheduled jobs. All times are Cairo time.',
-            )}
-          </p>
-          {availability.loading ? (
-            <p className="availability-loading" role="status">
-              {t('Checking employees…')}
-            </p>
-          ) : availability.error ? (
-            <div className="admin-alert error" role="alert">
-              {t(availability.error)}
-              <button
-                className="text-button"
-                onClick={() => setRevision((value) => value + 1)}
-              >
-                {t('Retry')}
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="availability-section-label">
-                <span className="status-dot" />
-                {t('Available')}
-                <span>{availability.available.length}</span>
-              </div>
-              {availability.available.length ? (
-                availability.available.map((employee) => (
-                  <div className="availability-person" key={employee._id}>
-                    <span className={`avatar ${employeeTone(employee._id)}`}>
-                      {employee.publicName.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div>
-                      <strong>{employee.publicName}</strong>
-                      <span>{t('Free for the full time slot')}</span>
-                    </div>
-                    {canCreate && (
-                      <button
-                        className="text-button assign-button"
-                        onClick={() =>
-                          setEditor({ slot, employeeId: employee._id })
-                        }
-                        aria-label={t('Assign {publicName}', {
-                          publicName: employee.publicName,
-                        })}
-                      >
-                        {t('Assign')}
-                        <Icon name="plus" />
-                      </button>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <p className="availability-empty">
-                  {t('No employees available for this time.')}
-                </p>
-              )}
-              <div className="availability-section-label busy-label">
-                <span className="status-dot" />
-                {t('Already on a job')}
-                <span>{availability.busy.length}</span>
-              </div>
-              {availability.busy.length ? (
-                availability.busy.map(({ employee, events }) => (
-                  <div className="busy-person" key={employee._id}>
-                    <div className="availability-person">
-                      <span className={`avatar ${employeeTone(employee._id)}`}>
-                        {employee.publicName.slice(0, 1).toUpperCase()}
-                      </span>
-                      <div>
-                        <strong>{employee.publicName}</strong>
-                        <span>{t('Busy during this time')}</span>
-                      </div>
-                      <span className="busy-tag">{t('Busy')}</span>
-                    </div>
-                    <div className="busy-jobs">
-                      {events.map((event) => (
-                        <div key={event._id}>
-                          <button onClick={() => setDetails(event)}>
-                            <strong>{event.title}</strong>
-                            <TaskStatus status={event.status} />
-                            <span>
-                              {eventTimeLabel(event)}
-                              {event.type && ` · ${taskTypeLabel(event)}`}
-                            </span>
-                          </button>
-                          <TaskAddress address={event.address} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="availability-empty">
-                  {t('No overlapping jobs.')}
-                </p>
-              )}
-              {!availability.available.length && !availability.busy.length && (
-                <p className="availability-rule">
-                  {t('An Admin can add Employee accounts in the Admin panel.')}
-                </p>
-              )}
-            </>
-          )}
-        </aside>
+        {seeAvailability && (
+          <AvailabilityPanel
+            slot={slot}
+            onSlotChange={setSlot}
+            revision={`${revision}:${poll}`}
+            onRetry={() => setRevision((value) => value + 1)}
+            onError={onSessionError}
+            onAssign={
+              canCreate
+                ? (employeeId) => setEditor({ slot, employeeId })
+                : undefined
+            }
+            onDetails={setDetails}
+          />
+        )}
       </div>
       {canCreate && editor && (
         <NewEvent
@@ -1087,15 +1281,15 @@ export default function ModeratorCalendar() {
       )}
       {details && (
         <EventDetails
+          seeAvailability={seeAvailability}
+          canCancel={canCancel}
           event={events.find((event) => event._id === details._id) || details}
           onClose={() => setDetails(null)}
           onSessionError={onSessionError}
           onDeleted={(event) => {
             setDetails(null)
             setRevision((value) => value + 1)
-            setNotice(
-              `${event.title} cancelled. The employee’s time is available again.`,
-            )
+            setNotice({ event, cancelled: true })
           }}
         />
       )}

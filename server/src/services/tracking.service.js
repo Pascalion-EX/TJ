@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
+import { assignableRoleFilter } from './role-permission.service.js'
 import {
   EmployeeLocation,
   LocationPoint,
@@ -277,7 +278,12 @@ export async function liveLocations() {
   })
     .sort({ startedAt: -1 })
     .lean()
-  const employees = await User.find({ roles: ['Employess'] })
+  const employees = await User.find({
+    $or: [
+      await assignableRoleFilter(),
+      { _id: { $in: sessions.map((session) => session.employee) } },
+    ],
+  })
     .select('publicName username')
     .sort({ publicName: 1 })
     .lean()

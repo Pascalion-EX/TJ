@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { hasRole } from '../../../shared/roles.js'
 import {
   getActivityStatistics,
   clearActivityStatistics,
@@ -19,7 +20,7 @@ export async function clearStatistics(req, res) {
 
 export async function getStatistics(req, res) {
   try {
-    res.json(await getActivityStatistics(req.query))
+    res.json(await getActivityStatistics(req.query, hasRole(req.user)))
   } catch (error) {
     if (!error.status && mongoose.connection.readyState !== 1) {
       return res.status(503).json({

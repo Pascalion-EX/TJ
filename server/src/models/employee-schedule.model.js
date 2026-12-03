@@ -1,11 +1,18 @@
 import mongoose from 'mongoose'
 import {
+  isJobCost,
+  MAX_EXTRA_PAYMENT_PERCENTAGE,
+} from '../../../shared/job-payment.js'
+import {
   CUSTOMER_RATINGS,
   PRICE_FAIRNESS_OPTIONS,
 } from '../../../shared/customer-review.js'
 import {
   COMPLETION_REPORT_TYPES,
+  FIXING_MAINTENANCE_TYPES,
   INTERNAL_TASK_SUBTYPES,
+  isTaskTypeForTitle,
+  JOB_TITLES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
   SMALL_HORSEPOWER_SUBTYPE,
   TASK_ACTIONS,
@@ -94,16 +101,75 @@ const reportSchema = new mongoose.Schema(
   { _id: false, discriminatorKey: 'type' },
 )
 
+function keepsStoredClassification(event) {
+  // A saved job can keep its free-text title and its earlier type.
+  return (
+    !event.isNew &&
+    typeof event.isModified === 'function' &&
+    !event.isModified('title') &&
+    !event.isModified('type')
+  )
+}
+
 const eventSchema = new mongoose.Schema({
-  title: { type: String, required: true, trim: true, maxlength: 140 },
-  type: { type: String, required: true, enum: TASK_TYPES },
+  title: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 140,
+    validate: {
+      validator(title) {
+        return JOB_TITLES.includes(title) || keepsStoredClassification(this)
+      },
+      message: 'Choose Central or Internal as the job title.',
+    },
+  },
+  type: {
+    type: String,
+    required: true,
+    enum: [...TASK_TYPES, 'Internal'],
+    validate: {
+      validator(type) {
+        return (
+          isTaskTypeForTitle(this.title, type) ||
+          keepsStoredClassification(this)
+        )
+      },
+      message: 'Choose a task type available for this job title.',
+    },
+  },
   internalSubtype: { type: String, enum: Object.keys(INTERNAL_TASK_SUBTYPES) },
+  maintenanceType: {
+    type: String,
+    enum: Object.keys(FIXING_MAINTENANCE_TYPES),
+    validate: {
+      validator(value) {
+        return value !== null && this.type === 'Fixing'
+      },
+      message: 'Choose a valid maintenance type for a Fixing job.',
+    },
+  },
   customJobDescription: {
     type: String,
     trim: true,
     maxlength: MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
   },
   address: { type: String, required: true, trim: true, maxlength: 500 },
+  payment: new mongoose.Schema(
+    {
+      baseCost: { type: Number, required: true, validate: isJobCost },
+      extraPaymentPercentage: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: MAX_EXTRA_PAYMENT_PERCENTAGE,
+        validate: Number.isSafeInteger,
+      },
+      extraPayment: { type: Number, required: true, min: 0 },
+      totalPayment: { type: Number, required: true, min: 0 },
+    },
+    { _id: false },
+  ),
   status: {
     type: String,
     enum: Object.keys(TASK_STATUS_LABELS),
@@ -163,33 +229,31 @@ const eventSchema = new mongoose.Schema({
 })
 
 eventSchema.path('completionReport').discriminator('Fixing', fixingReportSchema)
-eventSchema
-  .path('completionReport')
-  .discriminator(
-    SMALL_HORSEPOWER_SUBTYPE,
-    new mongoose.Schema(
-      Object.fromEntries(
-        SMALL_HORSEPOWER_FIELDS.map(({ key, type, min, max, maxLength }) => [
-          key,
-          type === 'number'
-            ? {
-                type: Number,
-                required: true,
-                min,
-                max,
-                validate: Number.isSafeInteger,
-              }
-            : {
-                type: String,
-                required: true,
-                trim: true,
-                maxlength: maxLength,
-              },
-        ]),
-      ),
-      { _id: false },
+eventSchema.path('completionReport').discriminator(
+  SMALL_HORSEPOWER_SUBTYPE,
+  new mongoose.Schema(
+    Object.fromEntries(
+      SMALL_HORSEPOWER_FIELDS.map(({ key, type, min, max, maxLength }) => [
+        key,
+        type === 'number'
+          ? {
+              type: Number,
+              required: true,
+              min,
+              max,
+              validate: Number.isSafeInteger,
+            }
+          : {
+              type: String,
+              required: true,
+              trim: true,
+              maxlength: maxLength,
+            },
+      ]),
     ),
-  )
+    { _id: false },
+  ),
+)
 eventSchema
   .path('completionReport')
   .discriminator(
@@ -240,7 +304,7 @@ eventSchema.path('completionReport').discriminator(
   ),
 )
 
-// A single document per employee lets the overlap check and insertion be atomic.
+// A single document per employee keeps the overlap check, payment, and insertion atomic.
 const scheduleSchema = new mongoose.Schema(
   {
     employee: {

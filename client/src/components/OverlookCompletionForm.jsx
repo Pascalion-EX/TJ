@@ -1,5 +1,6 @@
 import { t } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import { useState } from 'react'
 import PortalModal from './PortalModal.jsx'
 import {
@@ -44,7 +45,7 @@ export default function OverlookCompletionForm({
     >
       <p className="muted report-intro">
         {t('Complete the report for ')}
-        {task.title}
+        {jobTitleLabel(task.title)}
         {t(
           ' to finish this job, then share the QR code with the customer to review and confirm the report.',
         )}

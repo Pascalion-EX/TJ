@@ -2,6 +2,13 @@
 
 @layer base {
   :root {
+    --font-dense: 0.75rem;
+    --font-caption: 0.8125rem;
+    --font-label: 0.875rem;
+    --font-ui: 0.9375rem;
+    --font-body: 1rem;
+    --font-reading: 1.0625rem;
+    --font-lead: 1.125rem;
     --scrollbar-thumb: #536653b3;
     scrollbar-color: var(--scrollbar-thumb) transparent;
   }
@@ -63,5 +70,6 @@
       BlinkMacSystemFont,
       'Segoe UI',
       sans-serif;
+    font-size: var(--font-reading);
   }
 }

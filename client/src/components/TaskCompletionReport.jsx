@@ -37,7 +37,7 @@ export default function TaskCompletionReport({ report, confirmation, review }) {
   const overlook = type === 'Overlook'
   const title =
     type === SMALL_HORSEPOWER_SUBTYPE
-      ? t('Small horsepower devices completion report')
+      ? t('Device completion report')
       : t(`${type} completion report`)
   const fields = reportFields[type] || FIXING_TEXT_FIELDS
   return (

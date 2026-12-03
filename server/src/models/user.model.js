@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import mongoose from 'mongoose'
-import { USER_ROLES } from '../../../shared/roles.js'
+import { MAX_EXTRA_PAYMENT_PERCENTAGE } from '../../../shared/job-payment.js'
+import {
+  LEGACY_ADMIN_ROLE,
+  normalizeRole,
+  USER_ROLES,
+} from '../../../shared/roles.js'
 
 const deriveKey = promisify(scrypt)
 
@@ -11,6 +16,8 @@ function hidePassword(_document, result) {
   delete result.password
   delete result.__v
   delete result.sessionVersion
+  if (Array.isArray(result.roles))
+    result.roles = result.roles.map(normalizeRole)
   return result
 }
 
@@ -38,8 +45,23 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
     sessionVersion: { type: String, default: '0', select: false },
+    jobsPerMonth: {
+      type: Number,
+      default: 0,
+      required: true,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+    extraPaymentPercentage: {
+      type: Number,
+      default: 0,
+      required: true,
+      min: 0,
+      max: MAX_EXTRA_PAYMENT_PERCENTAGE,
+      validate: Number.isSafeInteger,
+    },
     roles: {
-      type: [{ type: String, enum: USER_ROLES }],
+      type: [{ type: String, enum: [...USER_ROLES, LEGACY_ADMIN_ROLE] }],
       default: ['Employess'],
       validate: {
         validator: (roles) => Array.isArray(roles) && roles.length === 1,
@@ -55,6 +77,11 @@ const userSchema = new mongoose.Schema(
     toObject: { transform: hidePassword },
   },
 )
+
+userSchema.pre('validate', function () {
+  if (this.isModified('roles') && this.roles?.includes(LEGACY_ADMIN_ROLE))
+    this.roles = this.roles.map(normalizeRole)
+})
 
 userSchema.pre('save', async function () {
   if (!this.isModified('password')) return

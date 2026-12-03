@@ -1,15 +1,17 @@
 import mongoose from 'mongoose'
 import { randomBytes } from 'node:crypto'
 import { DateTime } from 'luxon'
+import { calculateJobPayment, isJobCost } from '../../../shared/job-payment.js'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
 import {
   completionReportType,
-  INTERNAL_TASK_SUBTYPES,
+  FIXING_MAINTENANCE_TYPES,
+  isTaskTypeForTitle,
+  JOB_TITLES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
   SMALL_HORSEPOWER_SUBTYPE,
   TASK_ACTIONS,
-  TASK_TYPES,
 } from '../../../shared/tasks.js'
 import { validateFixingReport } from './fixing-report.service.js'
 import { validateInstallationReport } from './installation-report.service.js'
@@ -17,6 +19,7 @@ import { validateOverlookReport } from './overlook-report.service.js'
 import { validateSmallHorsepowerReport } from './small-horsepower-report.service.js'
 import { saveTaskPhotos, removeTaskPhotos } from './task-photo.service.js'
 import TaskPhoto from '../models/task-photo.model.js'
+import { assignableRoleFilter } from './role-permission.service.js'
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
@@ -48,6 +51,16 @@ function overlaps(event, range) {
   return event.startAt < range.endAt && event.endAt > range.startAt
 }
 
+function scheduledMonth(startAt) {
+  const start = DateTime.fromJSDate(startAt, { zone: 'Africa/Cairo' }).startOf(
+    'month',
+  )
+  return {
+    $gte: start.toJSDate(),
+    $lt: start.plus({ months: 1 }).startOf('month').toJSDate(),
+  }
+}
+
 function employeeDetails(user, schedule) {
   return user
     ? {
@@ -63,16 +76,18 @@ function employeeDetails(user, schedule) {
       }
 }
 
-function eventDetails(event, employee) {
+function eventDetails(event, employee, includeJobPayment = true) {
   return {
     _id: event._id,
     title: event.title,
     type: event.type || '',
+    ...(event.maintenanceType && { maintenanceType: event.maintenanceType }),
     ...(event.internalSubtype && { internalSubtype: event.internalSubtype }),
     ...(event.customJobDescription && {
       customJobDescription: event.customJobDescription,
     }),
     address: event.address || '',
+    ...(includeJobPayment && event.payment && { payment: event.payment }),
     status: event.status || 'waiting',
     version: event.version || 0,
     startedAt: event.startedAt || null,
@@ -118,17 +133,18 @@ export async function listCalendarEvents(range) {
     )
 }
 
-export async function listEmployeeTasks(employee) {
+async function scheduledTasks(employee, activeOnly = false) {
   // Always scope assignments to the authenticated account, never a client ID.
   const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
     .select('events')
     .lean()
-  if (!schedule?.events.length) return []
+  const events = (schedule?.events || []).filter(
+    (event) => !activeOnly || event.status === 'in_progress',
+  )
+  if (!events.length) return []
   const authorIds = [
     ...new Set(
-      schedule.events
-        .map((event) => event.createdBy?.toString())
-        .filter(Boolean),
+      events.map((event) => event.createdBy?.toString()).filter(Boolean),
     ),
   ]
   const authors = await User.find({ _id: { $in: authorIds } })
@@ -137,7 +153,7 @@ export async function listEmployeeTasks(employee) {
   const authorsById = new Map(
     authors.map((author) => [author._id.toString(), author]),
   )
-  return [...schedule.events]
+  return events
     .sort(
       (first, second) =>
         first.startAt - second.startAt ||
@@ -146,20 +162,52 @@ export async function listEmployeeTasks(employee) {
     .map((event) => {
       const author = authorsById.get(event.createdBy?.toString())
       return {
-        ...eventDetails(event, employeeDetails(employee)),
+        ...eventDetails(event, employeeDetails(employee), false),
         assignedBy: author ? author.publicName || author.username : '',
       }
     })
 }
 
-export async function getAvailability(range) {
-  const employees = await User.find({ roles: ['Employess'] })
-    .select('publicName username')
+export function listEmployeeTasks(employee) {
+  return scheduledTasks(employee)
+}
+
+export async function hasActiveTask(employee, taskId) {
+  if (taskId !== undefined && !mongoose.isObjectIdOrHexString(taskId))
+    return false
+  return Boolean(
+    await EmployeeSchedule.exists({
+      employee: employee._id,
+      events: {
+        $elemMatch: {
+          status: 'in_progress',
+          ...(taskId !== undefined && { _id: taskId }),
+        },
+      },
+    }),
+  )
+}
+
+export function listActiveTasks(employee) {
+  return scheduledTasks(employee, true)
+}
+
+export async function getAvailability(range, includeJobs, includeJobPayment) {
+  const employees = await User.find(await assignableRoleFilter())
+    .select(
+      includeJobPayment
+        ? 'publicName username jobsPerMonth extraPaymentPercentage'
+        : 'publicName username',
+    )
     .sort({ publicName: 1, username: 1 })
     .lean()
+  const overlap = { events: { $elemMatch: overlapFilter(range) } }
+  const month = includeJobPayment ? scheduledMonth(range.startAt) : null
   const schedules = await EmployeeSchedule.find({
     employee: { $in: employees.map((employee) => employee._id) },
-    events: { $elemMatch: overlapFilter(range) },
+    ...(month
+      ? { $or: [overlap, { events: { $elemMatch: { startAt: month } } }] }
+      : overlap),
   })
     .select('employee events')
     .lean()
@@ -169,16 +217,33 @@ export async function getAvailability(range) {
   const available = []
   const busy = []
   for (const employee of employees) {
-    const details = employeeDetails(employee)
-    const events = (schedulesById.get(employee._id.toString())?.events || [])
+    const details = includeJobs
+      ? employeeDetails(employee)
+      : {
+          _id: employee._id,
+          publicName: employee.publicName || employee.username,
+        }
+    const scheduled = schedulesById.get(employee._id.toString())?.events || []
+    const events = scheduled
       .filter((event) => overlaps(event, range))
       .sort((first, second) => first.startAt - second.startAt)
     if (events.length)
       busy.push({
         employee: details,
-        events: events.map((event) => eventDetails(event, details)),
+        events: includeJobs
+          ? events.map((event) => eventDetails(event, details))
+          : [],
       })
-    else available.push(details)
+    else {
+      if (month) {
+        details.jobsPerMonth = employee.jobsPerMonth ?? 0
+        details.extraPaymentPercentage = employee.extraPaymentPercentage ?? 0
+        details.monthlyJobCount = scheduled.filter(
+          (event) => event.startAt >= month.$gte && event.startAt < month.$lt,
+        ).length
+      }
+      available.push(details)
+    }
   }
   return { available, busy }
 }
@@ -187,9 +252,10 @@ export async function createCalendarEvent(body, createdBy) {
   const allowed = new Set([
     'title',
     'type',
-    'internalSubtype',
+    'maintenanceType',
     'customJobDescription',
     'address',
+    'baseCost',
     'employeeId',
     'startAt',
     'endAt',
@@ -202,32 +268,23 @@ export async function createCalendarEvent(body, createdBy) {
     Object.keys(body).some((key) => !allowed.has(key))
   ) {
     throw badRequest(
-      'Provide title, type, address, employeeId, startAt, endAt, and optional notes.',
+      'Provide title, type, address, employeeId, startAt, endAt, and supported job options.',
     )
   }
+  const { title, type, maintenanceType, customJobDescription, baseCost } = body
+  if (!JOB_TITLES.includes(title))
+    throw badRequest('Choose Central or Internal as the job title.')
+  if (!isTaskTypeForTitle(title, type))
+    throw badRequest('Choose a task type available for this job title.')
   if (
-    typeof body.title !== 'string' ||
-    !body.title.trim() ||
-    body.title.trim().length > 140
-  ) {
-    throw badRequest('The job title must contain between 1 and 140 characters.')
-  }
-  if (!TASK_TYPES.includes(body.type)) {
-    throw badRequest(`Choose a task type: ${TASK_TYPES.join(', ')}.`)
-  }
-  const { internalSubtype, customJobDescription } = body
-  if (body.type === 'Internal') {
-    if (
-      typeof internalSubtype !== 'string' ||
-      !Object.hasOwn(INTERNAL_TASK_SUBTYPES, internalSubtype)
-    ) {
-      throw badRequest('Choose a valid Internal job subtype.')
-    }
-  } else if (internalSubtype !== undefined) {
-    throw badRequest('Only Internal jobs can have an Internal job subtype.')
-  }
+    maintenanceType !== undefined &&
+    (type !== 'Fixing' ||
+      typeof maintenanceType !== 'string' ||
+      !Object.hasOwn(FIXING_MAINTENANCE_TYPES, maintenanceType))
+  )
+    throw badRequest('Choose a valid maintenance type for a Fixing job.')
   if (customJobDescription !== undefined) {
-    if (internalSubtype !== 'custom') {
+    if (type !== 'custom') {
       throw badRequest('Only Custom jobs can have a custom job description.')
     }
     if (
@@ -254,26 +311,37 @@ export async function createCalendarEvent(body, createdBy) {
   }
   if (!mongoose.isObjectIdOrHexString(body.employeeId))
     throw badRequest('Choose a valid employee.')
+  if (baseCost !== undefined && !isJobCost(baseCost))
+    throw badRequest(
+      'Base job cost must be between 0 and 9,999,999.99 with up to two decimal places.',
+    )
   const range = validateRange(body.startAt, body.endAt)
   const employee = await User.findOne({
     _id: body.employeeId,
-    roles: ['Employess'],
+    ...(await assignableRoleFilter()),
   })
-    .select('publicName username')
+    .select('publicName username jobsPerMonth extraPaymentPercentage')
     .lean()
   if (!employee)
-    throw badRequest('Choose an existing user with the Employee role.')
+    throw badRequest('Choose an account that can be assigned jobs.')
+  const { jobsPerMonth = 0, extraPaymentPercentage = 0 } = employee
+  if (extraPaymentPercentage > 0 && baseCost === undefined)
+    throw badRequest(
+      'Enter a base job cost for an employee with extra payment configured.',
+    )
 
   const schedule = new EmployeeSchedule({
     employee: employee._id,
     employeeName: employee.publicName || employee.username,
     events: [
       {
-        title: body.title.trim(),
-        type: body.type,
-        internalSubtype,
+        title,
+        type,
+        maintenanceType,
         customJobDescription: customJobDescription?.trim() || undefined,
         address: body.address.trim(),
+        payment:
+          baseCost === undefined ? undefined : calculateJobPayment(baseCost, 0),
         ...range,
         notes: body.notes?.trim() || '',
         createdBy,
@@ -295,22 +363,58 @@ export async function createCalendarEvent(body, createdBy) {
     // Simultaneous first bookings may race to create the same unique schedule.
     if (error.code !== 11000) throw error
   }
-  const result = await EmployeeSchedule.updateOne(
+  const savedEvents = { $ifNull: ['$events', []] }
+  let newEvents = { $literal: [event] }
+  if (extraPaymentPercentage > 0) {
+    const month = scheduledMonth(range.startAt)
+    const monthJobs = {
+      $filter: {
+        input: savedEvents,
+        as: 'job',
+        cond: {
+          $and: [
+            { $gte: ['$$job.startAt', month.$gte] },
+            { $lt: ['$$job.startAt', month.$lt] },
+          ],
+        },
+      },
+    }
+    newEvents = {
+      $cond: [
+        { $gte: [{ $size: monthJobs }, jobsPerMonth] },
+        {
+          $literal: [
+            {
+              ...event,
+              payment: calculateJobPayment(baseCost, extraPaymentPercentage),
+            },
+          ],
+        },
+        newEvents,
+      ],
+    }
+  }
+  // Count and append against the same schedule document as the overlap check.
+  const updated = await EmployeeSchedule.findOneAndUpdate(
     {
       employee: employee._id,
       events: { $not: { $elemMatch: overlapFilter(range) } },
     },
-    { $push: { events: event } },
-    { runValidators: true },
-  )
-  if (result.matchedCount !== 1)
+    [{ $set: { events: { $concatArrays: [savedEvents, newEvents] } } }],
+    {
+      updatePipeline: true,
+      returnDocument: 'after',
+      projection: { events: { $elemMatch: { _id: event._id } } },
+    },
+  ).lean()
+  if (!updated)
     throw Object.assign(
       new Error(
         'This employee already has a job during that time. Choose an available employee or change the time.',
       ),
       { status: 409 },
     )
-  return eventDetails(event, employeeDetails(employee))
+  return eventDetails(updated.events[0], employeeDetails(employee))
 }
 
 export async function deleteCalendarEvent(id) {
@@ -337,7 +441,13 @@ export async function deleteCalendarEvent(id) {
   return result.modifiedCount === 1
 }
 
-export async function performTaskAction(id, body, employee, files = {}) {
+export async function performTaskAction(
+  id,
+  body,
+  employee,
+  files = {},
+  includeTasks = true,
+) {
   if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid task ID.')
   if (
     !body ||
@@ -481,5 +591,5 @@ export async function performTaskAction(id, body, employee, files = {}) {
       { status: 409 },
     )
   }
-  return listEmployeeTasks(employee)
+  return includeTasks ? listEmployeeTasks(employee) : []
 }

@@ -1,19 +1,37 @@
 import { DateTime } from 'luxon'
-import { INTERNAL_TASK_SUBTYPES } from '../../../shared/tasks.js'
+import {
+  FIXING_MAINTENANCE_TYPES,
+  INTERNAL_TASK_SUBTYPES,
+  JOB_TITLES,
+  taskTypeOptions,
+} from '../../../shared/tasks.js'
 import { getLocale, t } from './language.js'
-
-export { TASK_TYPES } from '../../../shared/tasks.js'
 
 export const CALENDAR_ZONE = 'Africa/Cairo'
 export const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm"
 
+export function jobTitleLabel(title) {
+  return JOB_TITLES.includes(title) ? t(title) : title
+}
+
 export function taskTypeLabel(task) {
-  const type = t(task.type || 'Not recorded')
   if (
     task.type === 'Internal' &&
     Object.hasOwn(INTERNAL_TASK_SUBTYPES, task.internalSubtype)
   ) {
-    return `${type} · ${t(INTERNAL_TASK_SUBTYPES[task.internalSubtype])}`
+    return `${t('Internal')} · ${t(INTERNAL_TASK_SUBTYPES[task.internalSubtype])}`
+  }
+  const options = taskTypeOptions(task.title)
+  const type = t(
+    Object.hasOwn(options, task.type)
+      ? options[task.type]
+      : task.type || 'Not recorded',
+  )
+  if (
+    task.type === 'Fixing' &&
+    Object.hasOwn(FIXING_MAINTENANCE_TYPES, task.maintenanceType)
+  ) {
+    return `${type} · ${t(FIXING_MAINTENANCE_TYPES[task.maintenanceType])}`
   }
   return type
 }

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { DIRECTOR_ROLE } from '../../../shared/roles.js'
 import User from '../models/user.model.js'
 import { saveUser, validateUserInput } from '../services/user.service.js'
 import { setSessionCookie } from '../services/token.service.js'
@@ -19,9 +20,9 @@ export async function updateUser(req, res) {
   if (
     req.params.id.toLowerCase() === req.user.id &&
     data.roles &&
-    !data.roles.includes('Admin')
+    !data.roles.includes(DIRECTOR_ROLE)
   ) {
-    throw badRequest('You cannot remove your own Admin role.')
+    throw badRequest('You cannot remove your own Director role.')
   }
   const user = await User.findById(req.params.id)
 
@@ -43,7 +44,7 @@ export async function updateUser(req, res) {
 export async function deleteUser(req, res) {
   validateId(req.params.id)
   if (req.params.id.toLowerCase() === req.user.id) {
-    throw badRequest('You cannot delete your own Admin account.')
+    throw badRequest('You cannot delete your own Director account.')
   }
   const user = await User.findByIdAndDelete(req.params.id)
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { io } from 'socket.io-client'
 import { api, apiUrl } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
-import { calendarTime } from '../lib/calendar.js'
+import { calendarTime, jobTitleLabel } from '../lib/calendar.js'
 import { locationState, MAP_REGION } from '../../../shared/tracking.js'
 import '../components/tracking.css'
 import './tracking-page.css'
@@ -27,7 +27,7 @@ function State({ session, now }) {
 export default function TrackingPage() {
   useLanguage()
 
-  const { clearSession, signOut } = useAuth()
+  const { clearSession, refreshAccess } = useAuth()
   const [employees, setEmployees] = useState([])
   const [employeeId, setEmployeeId] = useState('')
   const [sessions, setSessions] = useState([])
@@ -57,10 +57,9 @@ export default function TrackingPage() {
     (error) => {
       if (error.status === 401)
         clearSession('Please sign in again to continue.')
-      else if (error.status === 403)
-        void signOut('Your access has changed. Please sign in again.')
+      else if (error.status === 403) void refreshAccess()
     },
-    [clearSession, signOut],
+    [clearSession, refreshAccess],
   )
 
   useEffect(() => {
@@ -320,7 +319,7 @@ export default function TrackingPage() {
                   <State session={employee.session} now={now} />
                 </span>
                 <span>
-                  {employee.session?.jobTitle ||
+                  {jobTitleLabel(employee.session?.jobTitle) ||
                     t('No active tracking session')}
                 </span>
                 <small>
@@ -381,7 +380,7 @@ export default function TrackingPage() {
                       aria-pressed={effectiveId === session._id}
                       onClick={() => setSessionId(session._id)}
                     >
-                      <strong>{session.jobTitle}</strong>
+                      <strong>{jobTitleLabel(session.jobTitle)}</strong>
                       <span>
                         {time(session.startedAt)} →{' '}
                         {session.endedAt
@@ -410,7 +409,7 @@ export default function TrackingPage() {
                 ) : route ? (
                   <>
                     <p>
-                      <strong>{route.session.jobTitle}</strong> ·{' '}
+                      <strong>{jobTitleLabel(route.session.jobTitle)}</strong> ·{' '}
                       {route.points.length}
                       {t(' recorded fixes')}
                     </p>

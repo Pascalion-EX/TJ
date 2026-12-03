@@ -1,5 +1,6 @@
 import { t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import LanguageButton from '../components/LanguageButton.jsx'
 import { useEffect, useState } from 'react'
 import PortalModal from '../components/PortalModal.jsx'
@@ -51,7 +52,7 @@ export default function ActiveJob() {
           </div>
           <p className="eyebrow">{t('CURRENT JOB')}</p>
           <TaskStatus status="in_progress" />
-          <h1>{task.title}</h1>
+          <h1>{jobTitleLabel(task.title)}</h1>
           <p className="muted">
             {t(
               'Finish this job or return it to Waiting before picking another task.',

@@ -7,7 +7,7 @@ import Icon from '../components/PortalIcon.jsx'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { calendarTime } from '../lib/calendar.js'
-import { USER_ROLES, roleLabel } from '../../../shared/roles.js'
+import { USER_ROLES, hasRole, roleLabel } from '../../../shared/roles.js'
 import './statistics.css'
 
 const number = (value) => formatNumber(value)
@@ -28,7 +28,7 @@ function RoleBadge({ role }) {
   useLanguage()
 
   return (
-    <span className={`role-badge role-${role.toLowerCase()}`}>
+    <span className="role-badge" data-role={role}>
       {t(roleLabel(role))}
     </span>
   )
@@ -134,7 +134,9 @@ function Breakdown({ title, items }) {
 export default function StatisticsPage() {
   useLanguage()
 
-  const { clearSession } = useAuth()
+  const { session, clearSession, refreshAccess } = useAuth()
+  const isAdmin = hasRole(session.user)
+  const endpoint = isAdmin ? '/admin/statistics' : '/portal/statistics'
   const [filters, setFilters] = useState(period)
   const [draft, setDraft] = useState(filters)
   const [person, setPerson] = useState('')
@@ -160,7 +162,7 @@ export default function StatisticsPage() {
     if (clearing) return
     const controller = new AbortController()
     loadController.current = controller
-    api(`/admin/statistics?${query}`, {
+    api(`${endpoint}?${query}`, {
       signal: controller.signal,
       cache: 'no-store',
     })
@@ -171,10 +173,13 @@ export default function StatisticsPage() {
         if (controller.signal.aborted) return
         if (error.status === 401)
           clearSession('Please sign in again to continue.')
-        else setResult({ key, error: error.message })
+        else {
+          if (error.status === 403) void refreshAccess()
+          setResult({ key, error: error.message })
+        }
       })
     return () => controller.abort()
-  }, [query, key, clearSession, clearing])
+  }, [endpoint, query, key, clearSession, refreshAccess, clearing])
 
   async function clearStatistics() {
     if (clearingRef.current) return
@@ -264,7 +269,6 @@ export default function StatisticsPage() {
       >
         <div className="page-heading">
           <div>
-            <p className="eyebrow">{t('WORKSPACE INSIGHTS · ADMIN ONLY')}</p>
             <h1>
               {t('Activity statistics')}
               <span>.</span>
@@ -282,16 +286,18 @@ export default function StatisticsPage() {
               <Icon name="refresh" />
               {t('Refresh')}
             </button>
-            <button
-              className="danger-button"
-              disabled={loading || clearing}
-              onClick={() => {
-                setClearError('')
-                setShowClear(true)
-              }}
-            >
-              {t('Clear statistics')}
-            </button>
+            {isAdmin && (
+              <button
+                className="danger-button"
+                disabled={loading || clearing}
+                onClick={() => {
+                  setClearError('')
+                  setShowClear(true)
+                }}
+              >
+                {t('Clear statistics')}
+              </button>
+            )}
           </div>
         </div>
 
@@ -449,7 +455,10 @@ export default function StatisticsPage() {
               title={t('Actions across the site')}
               items={data.byAction}
             />
-
+          </>
+        )}
+        {data && isAdmin && (
+          <>
             <section
               className="users-card statistics-table"
               aria-labelledby="people-title"
@@ -662,11 +671,11 @@ export default function StatisticsPage() {
         <p className="statistics-footnote muted">
           <Icon name="shield" />
           {t(
-            'Visible to Admins only. This report includes activity recorded since tracking was enabled.',
+            'This report includes activity recorded since tracking was enabled.',
           )}
         </p>
       </main>
-      {showClear && (
+      {isAdmin && showClear && (
         <PortalModal
           title={t('Clear all statistics?')}
           id="clear-statistics"

@@ -3,7 +3,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 20px;
-  font-size: 14px;
+  font-size: var(--font-reading);
 }
 .tracking-control-heading {
   display: flex;
@@ -14,7 +14,7 @@
 }
 .tracking-control-heading h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.25rem;
 }
 .tracking-controls p {
   line-height: 1.65;
@@ -38,7 +38,7 @@
   border-radius: 20px;
   background: #eef0ed;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--font-ui);
   font-weight: 650;
   white-space: nowrap;
   color: #5d6758;

@@ -13,9 +13,7 @@ export function validateSmallHorsepowerReport(report) {
     Array.isArray(report) ||
     Object.keys(report).some((key) => !allowed.has(key))
   )
-    throw invalid(
-      'Complete the small horsepower devices report before finishing this job.',
-    )
+    throw invalid('Complete the device report before finishing this job.')
 
   return Object.fromEntries(
     SMALL_HORSEPOWER_FIELDS.map(({ key, label, type, min, max, maxLength }) => {

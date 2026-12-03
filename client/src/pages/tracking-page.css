@@ -12,7 +12,7 @@
   align-items: center;
 }
 .tracking-page-heading h1 {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: clamp(1.75rem, 1.25rem + 1.5vw, 2.125rem);
   font-weight: 650;
   margin: 8px 0;
 }
@@ -28,10 +28,10 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 .tracking-note {
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.7;
   color: #6a7764;
   margin: 18px 0 24px;
@@ -75,7 +75,7 @@
   border: 1px solid #dce4d7;
   border-radius: 10px;
   box-shadow: 0 2px 8px #23331b10;
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.6;
   z-index: 1;
 }
@@ -83,7 +83,7 @@
   position: absolute;
   left: 12px;
   bottom: 56px;
-  font-size: 12px;
+  font-size: var(--font-ui);
   min-height: 44px;
   background: #fff;
 }
@@ -91,7 +91,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
-  font-size: 12px;
+  font-size: var(--font-ui);
   line-height: 1.5;
   padding: 12px 0;
   color: #6a7764;
@@ -130,7 +130,7 @@
   width: 44px;
   height: 44px;
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--font-lead);
   font-weight: 700;
   background: #34774b;
   color: #fff;
@@ -157,7 +157,7 @@
   overflow: hidden;
 }
 .tracking-people h2 {
-  font-size: 17px;
+  font-size: 1.25rem;
   padding: 20px;
   margin: 0;
   border-bottom: 1px solid #e6ebe2;
@@ -201,13 +201,13 @@
 .tracking-person-heading {
   width: 100%;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 .tracking-person strong {
-  font-size: 14px;
+  font-size: var(--font-reading);
 }
 .tracking-person small {
-  font-size: 12px;
+  font-size: var(--font-ui);
   color: #6a7764;
 }
 .tracking-history {
@@ -215,12 +215,12 @@
   margin-top: 20px;
 }
 .tracking-history h2 {
-  font-size: 20px;
+  font-size: 1.375rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
 .tracking-history h3 {
-  font-size: 15px;
+  font-size: var(--font-lead);
   margin: 0 0 16px;
 }
 .tracking-history-heading {
@@ -249,7 +249,7 @@
   gap: 9px;
   text-align: start;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-body);
   border: 1px solid #e1e7dc;
   background: #fff;
   padding: 14px;
@@ -264,7 +264,7 @@
   border-color: #849b65;
 }
 .tracking-route-details {
-  font-size: 13px;
+  font-size: var(--font-body);
   line-height: 1.6;
   min-width: 0;
 }

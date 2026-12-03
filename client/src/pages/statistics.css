@@ -2,7 +2,7 @@
   max-width: 1480px;
 }
 .statistics-content .page-heading h1 {
-  font-size: clamp(26px, 3vw, 36px);
+  font-size: clamp(1.875rem, 1.25rem + 1.5vw, 2.375rem);
 }
 .statistics-heading-actions {
   display: flex;
@@ -25,7 +25,7 @@
   flex: 1;
   min-width: 150px;
   color: #596a60;
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .statistics-filters input,
 .statistics-filters select {
@@ -43,7 +43,7 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 15px;
-  font-size: 11px;
+  font-size: var(--font-label);
 }
 .statistics-periods > span {
   margin-inline-start: auto;
@@ -102,13 +102,13 @@
   display: flex;
   justify-content: space-between;
   padding: 9px 24px 0;
-  font-size: 11px;
+  font-size: var(--font-label);
   color: var(--muted);
 }
 .statistics-chart-caption {
   margin: 18px 24px 22px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .statistics-chart-caption strong {
   color: var(--ink);
@@ -134,14 +134,14 @@
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  font-size: 12px;
+  font-size: var(--font-ui);
   margin-bottom: 9px;
 }
 .statistics-breakdown-label strong {
   font-variant-numeric: tabular-nums;
 }
 .statistics-breakdown-list p {
-  font-size: 11px;
+  font-size: var(--font-label);
   margin: 5px 0 0;
 }
 .statistics-meter {
@@ -160,7 +160,7 @@
   margin-bottom: 24px;
 }
 .statistics-table .username-cell {
-  font-size: 11px;
+  font-size: var(--font-label);
   margin-top: 4px;
 }
 .statistics-subject {
@@ -175,7 +175,7 @@
   align-items: center;
   gap: 16px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .statistics-pagination > div {
   display: flex;
@@ -199,12 +199,12 @@
 }
 .statistics-state h2 {
   color: var(--ink);
-  font-size: 18px;
+  font-size: 1.25rem;
   margin: 0 0 10px;
 }
 .statistics-state p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .statistics-person-filter {
   display: flex;
@@ -217,13 +217,13 @@
   border-radius: 8px;
   background: #edf4e2;
   margin-bottom: 24px;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 .statistics-footnote {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 11px;
+  font-size: var(--font-label);
   margin: 24px 0 0;
 }
 .statistics-footnote svg {

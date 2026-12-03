@@ -1,46 +1,92 @@
-import { hasRole } from '../../../shared/roles.js'
+import { accountRole, hasRole } from '../../../shared/roles.js'
+import {
+  canSeeAssignedJobs,
+  canSeeTeamJobs,
+  canSeeTracking,
+  canSeeUsers,
+  JOB_VISIBILITY,
+  permissionsFor,
+} from '../../../shared/role-permissions.js'
+
+const isDirector = (user) => hasRole(user)
 
 export const portals = [
   {
     path: '/admin',
-    role: 'Admin',
-    label: 'Admin portal',
+    label: 'Director portal',
     endpoint: '/admin/me',
+    access: isDirector,
   },
   {
     path: '/mod',
-    role: 'Moderator',
     label: 'Moderator portal',
     endpoint: '/mod/me',
+    access: (_user, permissions) => canSeeTeamJobs(permissions),
   },
   {
     path: '/employee',
-    role: 'Employess',
     label: 'Employee portal',
     endpoint: '/employee/me',
+    access: (_user, permissions) => canSeeAssignedJobs(permissions),
   },
   {
     path: '/mod/tracking',
-    role: 'Moderator',
     label: 'Live tracking',
     endpoint: '/mod/me',
+    access: canSeeTracking,
   },
   {
     path: '/admin/statistics',
-    role: 'Admin',
     label: 'Statistics',
     endpoint: '/admin/me',
+    access: isDirector,
+  },
+  {
+    path: '/statistics',
+    label: 'Statistics',
+    endpoint: '/portal/me',
+    access: (user, permissions) =>
+      !isDirector(user) && permissions.seeStatistics,
+  },
+  {
+    path: '/directory',
+    label: 'User directory',
+    endpoint: '/portal/me',
+    access: (user, permissions) =>
+      !isDirector(user) && canSeeUsers(permissions),
+  },
+  {
+    path: '/availability',
+    label: 'Team availability',
+    endpoint: '/portal/me',
+    access: (_user, permissions) =>
+      permissions.seeAvailability && !canSeeTeamJobs(permissions),
+  },
+  {
+    path: '/workspace',
+    label: 'Workspace',
+    endpoint: '/portal/me',
+    access: (user, permissions) =>
+      !isDirector(user) &&
+      permissions.jobs === JOB_VISIBILITY.NONE &&
+      !permissions.seeStatistics &&
+      !permissions.seeAvailability &&
+      !canSeeUsers(permissions),
   },
 ]
 
 export function homePortal(user) {
+  if (
+    accountRole(user) === 'Employess' &&
+    canAccessPortal(
+      user,
+      portals.find(({ path }) => path === '/employee'),
+    )
+  )
+    return '/employee'
   return portals.find((portal) => canAccessPortal(user, portal))?.path
 }
 
 export function canAccessPortal(user, portal) {
-  return hasRole(
-    user,
-    portal.role,
-    ...(portal.role === 'Moderator' ? ['upperEmployee'] : []),
-  )
+  return Boolean(accountRole(user) && portal.access(user, permissionsFor(user)))
 }

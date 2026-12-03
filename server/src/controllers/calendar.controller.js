@@ -2,11 +2,20 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   getAvailability,
+  hasActiveTask,
+  listActiveTasks,
   listCalendarEvents,
   listEmployeeTasks,
   performTaskAction,
   validateRange,
 } from '../services/calendar.service.js'
+import {
+  canSeeAssignedJobs,
+  canSeeTeamJobs,
+  canStartJobs,
+} from '../../../shared/role-permissions.js'
+import { permissionDenied } from '../middleware/auth.middleware.js'
+import { hasRole } from '../../../shared/roles.js'
 import { endJobTracking } from '../services/tracking.service.js'
 import { prepareCustomerLink } from '../services/customer-review.service.js'
 
@@ -23,12 +32,22 @@ export async function getAssignedTasks(req, res) {
   res.json({ tasks: await listEmployeeTasks(req.user) })
 }
 
+export async function getActiveTasks(req, res) {
+  res.json({ tasks: await listActiveTasks(req.user) })
+}
+
 export async function updateAssignedTask(req, res) {
+  if (req.body?.action === 'start' && !canStartJobs(req.permissions))
+    return permissionDenied(res)
+  const seeAssignedJobs = canSeeAssignedJobs(req.permissions)
+  if (!seeAssignedJobs && !(await hasActiveTask(req.user, req.params.id)))
+    return permissionDenied(res)
   const tasks = await performTaskAction(
     req.params.id,
     req.body,
     req.user,
     req.files,
+    seeAssignedJobs,
   )
   if (req.body.action !== 'start') {
     await endJobTracking(req.user._id, req.params.id)
@@ -47,12 +66,17 @@ export async function updateAssignedTask(req, res) {
     id: req.params.id,
     name: tasks.find((task) => task._id.toString() === req.params.id)?.title,
   }
-  res.json({ tasks })
+  res.json({ tasks, assignedJobsVisible: seeAssignedJobs })
 }
 
 export async function getEmployeeAvailability(req, res) {
   const range = validateRange(req.query.startAt, req.query.endAt)
-  res.json(await getAvailability(range))
+  const includeJobs = canSeeTeamJobs(req.permissions)
+  const includeJobPayment =
+    req.query.jobPayment === 'true' &&
+    includeJobs &&
+    hasRole(req.user, 'Moderator')
+  res.json(await getAvailability(range, includeJobs, includeJobPayment))
 }
 
 export async function createEvent(req, res) {

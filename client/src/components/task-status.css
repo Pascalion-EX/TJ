@@ -4,7 +4,7 @@
   width: fit-content;
   padding: 4px 8px;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: var(--font-ui);
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;

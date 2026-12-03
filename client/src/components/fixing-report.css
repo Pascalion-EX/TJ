@@ -13,7 +13,7 @@
   border: 0;
 }
 :is(.fixing-report-form, .equipment-report-form, .overlook-report-form) legend {
-  font-size: 15px;
+  font-size: var(--font-lead);
   font-weight: 650;
   margin-bottom: 16px;
 }
@@ -26,7 +26,7 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-body);
   font-weight: 550;
 }
 :is(.fixing-report-form, .equipment-report-form, .overlook-report-form) input,
@@ -55,7 +55,7 @@
 }
 .fixing-report-form input[type='file'] {
   padding: 8px;
-  font-size: 12px;
+  font-size: var(--font-ui);
 }
 .overlook-acceptance-options {
   display: flex;
@@ -82,7 +82,7 @@
   grid-column: 1 / -1;
 }
 .report-help {
-  font-size: 12px;
+  font-size: var(--font-ui);
   line-height: 1.6;
   margin: 0 0 16px;
 }
@@ -102,7 +102,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 .report-photo-grid {
   display: grid;
@@ -124,7 +124,7 @@
 .report-photo-preview button {
   display: block;
   width: 100%;
-  font-size: 11px;
+  font-size: var(--font-label);
   white-space: normal;
   padding: 6px 0;
 }
@@ -135,7 +135,7 @@
   white-space: nowrap;
 }
 .report-field-error {
-  font-size: 12px;
+  font-size: var(--font-ui);
   color: #ab3e38;
 }
 .report-submit-actions {
@@ -150,15 +150,15 @@
   padding: 20px 0;
 }
 .completion-report h3 {
-  font-size: 17px;
+  font-size: 1.25rem;
   margin: 0 0 8px;
 }
 .completion-report h4 {
-  font-size: 13px;
+  font-size: var(--font-body);
   margin: 18px 0 8px;
 }
 .completion-report p {
-  font-size: 12px;
+  font-size: var(--font-ui);
   line-height: 1.6;
 }
 .report-details {
@@ -166,12 +166,12 @@
 }
 .report-details dt {
   color: #7e8978;
-  font-size: 12px;
+  font-size: var(--font-ui);
   margin-bottom: 6px;
 }
 .report-details dd {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-reading);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.6;
@@ -180,7 +180,7 @@
   list-style: none;
   padding: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 .report-parts-list li {
   display: flex;

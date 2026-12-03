@@ -1,10 +1,11 @@
 import { t } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthContext } from '../lib/auth.js'
 import { api } from '../lib/api.js'
 import { navigate } from '../lib/navigation.js'
 import { homePortal } from '../lib/portal.js'
+import { accountRole, DIRECTOR_ROLE } from '../../../shared/roles.js'
 
 export default function AuthProvider({ children }) {
   useLanguage()
@@ -14,6 +15,9 @@ export default function AuthProvider({ children }) {
   const [restoring, setRestoring] = useState(true)
   const [signingOut, setSigningOut] = useState(false)
   const [authError, setAuthError] = useState('')
+  const accessRequest = useRef(null)
+  const userId = session?.user._id
+  const role = accountRole(session?.user)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -39,7 +43,9 @@ export default function AuthProvider({ children }) {
     })
     const path = homePortal(user)
     if (!path)
-      throw new Error('Your account has no portal access. Contact your Admin.')
+      throw new Error(
+        'Your account has no portal access. Contact your Director.',
+      )
     setSession({ user })
     setLoginMessage('')
     setAuthError('')
@@ -47,11 +53,48 @@ export default function AuthProvider({ children }) {
   }, [])
 
   const clearSession = useCallback((message = '') => {
+    accessRequest.current?.abort()
     setSession(null)
     setLoginMessage(message)
     setAuthError('')
     navigate('/', { replace: true })
   }, [])
+
+  const refreshAccess = useCallback(async () => {
+    if (!userId) return
+    accessRequest.current?.abort()
+    const controller = new AbortController()
+    accessRequest.current = controller
+    try {
+      const { user } = await api('/auth/me', { signal: controller.signal })
+      if (!controller.signal.aborted)
+        setSession((current) =>
+          current?.user._id === user._id &&
+          JSON.stringify(current.user) !== JSON.stringify(user)
+            ? { user }
+            : current,
+        )
+    } catch (error) {
+      if (!controller.signal.aborted && [401, 403].includes(error.status))
+        clearSession(error.message)
+    }
+  }, [userId, clearSession])
+
+  useEffect(() => {
+    if (!userId || role === DIRECTOR_ROLE) return
+    const update = () => {
+      if (document.visibilityState === 'visible') void refreshAccess()
+    }
+    const timer = window.setInterval(update, 15000)
+    window.addEventListener('focus', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      accessRequest.current?.abort()
+      clearInterval(timer)
+      window.removeEventListener('focus', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [userId, role, refreshAccess])
 
   const signOut = useCallback(
     async (message = '') => {
@@ -79,6 +122,7 @@ export default function AuthProvider({ children }) {
         signIn,
         signOut,
         clearSession,
+        refreshAccess,
         loginMessage,
       }}
     >

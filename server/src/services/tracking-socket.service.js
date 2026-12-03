@@ -4,7 +4,9 @@ import Redis from 'ioredis'
 import cookieParser from 'cookie-parser'
 import { sessionUser } from '../middleware/auth.middleware.js'
 import { env } from '../config/env.js'
-import { hasRole } from '../../../shared/roles.js'
+import { canSeeTracking } from '../../../shared/role-permissions.js'
+import { accountRole } from '../../../shared/roles.js'
+import { getRolePermissions } from './role-permission.service.js'
 
 export async function attachTrackingSocket(server, app) {
   const io = new Server(server, {
@@ -43,7 +45,8 @@ export async function attachTrackingSocket(server, app) {
       ),
     )
     const user = await sessionUser(request)
-    return hasRole(user, 'Moderator', 'upperEmployee')
+    const role = accountRole(user)
+    return Boolean(role && canSeeTracking(user, await getRolePermissions(role)))
   }
   io.use(async (socket, next) => {
     try {

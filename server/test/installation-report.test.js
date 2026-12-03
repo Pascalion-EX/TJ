@@ -20,7 +20,7 @@ function scheduleWithReport(completionReport) {
     employeeName: 'Employee',
     events: [
       {
-        title: 'Install air conditioner',
+        title: 'Internal',
         type: 'Installation',
         address: '10 El Tahrir Street, Cairo',
         startAt: '2026-11-20T09:00:00Z',

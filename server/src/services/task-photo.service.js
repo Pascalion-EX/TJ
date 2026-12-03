@@ -2,7 +2,10 @@ import mongoose from 'mongoose'
 import sharp from 'sharp'
 import TaskPhoto from '../models/task-photo.model.js'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
-import { hasRole } from '../../../shared/roles.js'
+import {
+  canSeeAssignedJobs,
+  canSeeTeamJobs,
+} from '../../../shared/role-permissions.js'
 import {
   MAX_PHOTOS_PER_STAGE,
   MAX_PHOTO_BYTES,
@@ -74,13 +77,13 @@ export async function saveTaskPhotos(files, employee, taskId) {
   }
 }
 
-export async function getTaskPhoto(id, user) {
+export async function getTaskPhoto(id, user, permissions) {
   if (!mongoose.isObjectIdOrHexString(id)) return null
   const photo = await TaskPhoto.findById(id).select('+data')
   if (
     !photo ||
-    (!hasRole(user, 'Moderator', 'upperEmployee') &&
-      !(hasRole(user, 'Employess') && photo.employee.equals(user._id)))
+    (!canSeeTeamJobs(permissions) &&
+      !(canSeeAssignedJobs(permissions) && photo.employee.equals(user._id)))
   )
     return null
   // A staged or orphaned image is never readable until its report is committed.

@@ -6,15 +6,20 @@ import express from 'express'
 import sharp from 'sharp'
 import { trackActivity } from '../src/middleware/activity.middleware.js'
 import User from '../src/models/user.model.js'
+import RolePermission from '../src/models/role-permission.model.js'
 import EmployeeSchedule from '../src/models/employee-schedule.model.js'
 import TaskPhoto from '../src/models/task-photo.model.js'
 import { TrackingSession } from '../src/models/tracking.model.js'
 import {
-  INTERNAL_TASK_SUBTYPES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
   SMALL_HORSEPOWER_SUBTYPE,
+  TASK_TYPES_BY_JOB_TITLE,
 } from '../../shared/tasks.js'
 import { SMALL_HORSEPOWER_FIELDS } from '../../shared/small-horsepower-report.js'
+import {
+  defaultRolePermissions,
+  JOB_VISIBILITY,
+} from '../../shared/role-permissions.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
@@ -37,6 +42,12 @@ const [admin, moderator, alice, bob, , upperEmployee] = users
 const startAt = '2026-10-27T09:00:00.000Z'
 const endAt = '2026-10-27T10:00:00.000Z'
 let app, schedules, activityEntries, photoRecords, photoBytes
+
+function matchesRoles(user, roles) {
+  return roles.$in
+    ? user.roles.length === roles.$size && roles.$in.includes(user.roles[0])
+    : user.roles[0] === roles[0]
+}
 
 before(async () => {
   app = express()
@@ -86,19 +97,32 @@ beforeEach((t) => {
       users.find(
         (user) =>
           user._id.equals(filter._id) &&
-          (!filter.roles || user.roles[0] === filter.roles[0]),
+          (!filter.roles || matchesRoles(user, filter.roles)),
       ) || null,
   )
   t.mock.method(User.collection, 'find', async (filter) => ({
     toArray: async () =>
       users.filter((user) =>
         filter.roles
-          ? user.roles[0] === filter.roles[0]
+          ? matchesRoles(user, filter.roles)
           : filter._id.$in.some((id) => user._id.equals(id)),
       ),
   }))
-  t.mock.method(EmployeeSchedule.collection, 'find', async () => ({
-    toArray: async () => [...schedules.values()],
+  t.mock.method(EmployeeSchedule.collection, 'find', async (filter) => ({
+    toArray: async () => {
+      const eventFilters = filter.$or || [filter]
+      return [...schedules.values()].filter((schedule) =>
+        eventFilters.some(({ events }) => {
+          const { startAt, endAt } = events.$elemMatch
+          return schedule.events.some(
+            (event) =>
+              event.startAt < startAt.$lt &&
+              (!startAt.$gte || event.startAt >= startAt.$gte) &&
+              (!endAt || event.endAt > endAt.$gt),
+          )
+        }),
+      )
+    },
   }))
   t.mock.method(EmployeeSchedule.collection, 'findOne', async (filter) => {
     if (filter.employee) {
@@ -109,10 +133,14 @@ beforeEach((t) => {
         if (
           !schedule?.events.some(
             (event) =>
-              event._id.equals(match._id) &&
-              event.completionReport?.photos.some((photo) =>
-                photo.photoId.equals(match['completionReport.photos.photoId']),
-              ),
+              (!match._id || event._id.equals(match._id)) &&
+              (!match.status || event.status === match.status) &&
+              (!match['completionReport.photos.photoId'] ||
+                event.completionReport?.photos.some((photo) =>
+                  photo.photoId.equals(
+                    match['completionReport.photos.photoId'],
+                  ),
+                )),
           )
         )
           return null
@@ -131,6 +159,48 @@ beforeEach((t) => {
   })
   t.mock.method(
     EmployeeSchedule.collection,
+    'findOneAndUpdate',
+    async (filter, update, options) => {
+      const schedule = schedules.get(filter.employee.toString())
+      const overlap = filter.events.$not.$elemMatch
+      assert.ok(overlap.startAt.$lt instanceof Date)
+      assert.ok(overlap.endAt.$gt instanceof Date)
+      if (
+        !schedule ||
+        schedule.events.some(
+          (event) =>
+            event.startAt < overlap.startAt.$lt &&
+            event.endAt > overlap.endAt.$gt,
+        )
+      )
+        return null
+
+      const [source, newEvents] = update[0].$set.events.$concatArrays
+      assert.deepEqual(source, { $ifNull: ['$events', []] })
+      let selection = newEvents
+      if (newEvents.$cond) {
+        const [condition, aboveQuota, withinQuota] = newEvents.$cond
+        const [{ $size: count }, jobsPerMonth] = condition.$gte
+        const { $and: month } = count.$filter.cond
+        assert.deepEqual(count.$filter.input, source)
+        assert.equal(month[0].$gte[0], '$$job.startAt')
+        assert.equal(month[1].$lt[0], '$$job.startAt')
+        const monthlyCount = schedule.events.filter(
+          (event) =>
+            event.startAt >= month[0].$gte[1] &&
+            event.startAt < month[1].$lt[1],
+        ).length
+        selection = monthlyCount >= jobsPerMonth ? aboveQuota : withinQuota
+      }
+      const [event] = selection.$literal
+      assert.ok(options.projection.events.$elemMatch._id.equals(event._id))
+      assert.equal(options.returnDocument, 'after')
+      schedule.events.push(event)
+      return { events: [event] }
+    },
+  )
+  t.mock.method(
+    EmployeeSchedule.collection,
     'updateOne',
     async (filter, update, options = {}) => {
       if (options.upsert) {
@@ -142,24 +212,6 @@ beforeEach((t) => {
             employeeName: update.$set.employeeName,
             events: [],
           })
-        return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
-      }
-      if (update.$push) {
-        // Model MongoDB's conditional single-document update, including boundaries.
-        const schedule = schedules.get(filter.employee.toString())
-        const overlap = filter.events.$not.$elemMatch
-        assert.ok(overlap.startAt.$lt instanceof Date)
-        assert.ok(overlap.endAt.$gt instanceof Date)
-        if (
-          !schedule ||
-          schedule.events.some(
-            (event) =>
-              event.startAt < overlap.startAt.$lt &&
-              event.endAt > overlap.endAt.$gt,
-          )
-        )
-          return { acknowledged: true, matchedCount: 0, modifiedCount: 0 }
-        schedule.events.push(update.$push.events.toObject())
         return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
       }
       if (update.$inc) {
@@ -245,7 +297,7 @@ function eventRequest(body = {}, user = moderator) {
     .post('/api/mod/events')
     .set('Cookie', sessionCookie(user))
     .send({
-      title: 'Installation',
+      title: 'Internal',
       type: 'Installation',
       address: '10 El Tahrir Street, Cairo',
       employeeId: alice._id.toString(),
@@ -254,10 +306,15 @@ function eventRequest(body = {}, user = moderator) {
       ...body,
     })
 }
-function availability(start = startAt, end = endAt, user = moderator) {
+function availability(
+  start = startAt,
+  end = endAt,
+  user = moderator,
+  query = {},
+) {
   return request(app)
     .get('/api/mod/availability')
-    .query({ startAt: start, endAt: end })
+    .query({ startAt: start, endAt: end, ...query })
     .set('Cookie', sessionCookie(user))
 }
 
@@ -273,6 +330,62 @@ function employeeTasks(user = alice) {
     .get('/api/employee/tasks')
     .set('Cookie', sessionCookie(user))
 }
+
+test('a granted role can start its own assignment and close it after permissions are revoked', async (t) => {
+  let policy = {
+    _id: 'Moderator',
+    ...defaultRolePermissions('Moderator'),
+    jobs: JOB_VISIBILITY.BOTH,
+    startJobs: true,
+  }
+  t.mock.method(RolePermission.collection, 'findOne', async ({ _id }) =>
+    _id === policy._id ? policy : null,
+  )
+  t.mock.method(RolePermission.collection, 'find', async () => ({
+    toArray: async () => [policy],
+  }))
+  const {
+    body: { event },
+  } = await eventRequest({
+    employeeId: String(moderator._id),
+  }).expect(201)
+  const another = (await eventRequest().expect(201)).body.event
+  await jobAction(another._id, 'start', 0, moderator).expect(404)
+  await jobAction(event._id, 'start', 0, moderator).expect(200)
+
+  policy = {
+    ...policy,
+    jobs: JOB_VISIBILITY.NONE,
+    startJobs: false,
+  }
+  await employeeTasks(moderator).expect(403)
+  await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(403)
+  await request(app)
+    .get('/api/tracking/live')
+    .set('Cookie', sessionCookie(moderator))
+    .expect(403)
+  const active = await request(app)
+    .get('/api/employee/tasks/active')
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.deepEqual(
+    active.body.tasks.map(({ _id }) => _id),
+    [event._id],
+  )
+  const availabilityOnly = await availability(startAt, endAt, moderator).expect(
+    200,
+  )
+  assert.equal(availabilityOnly.body.busy[0].employee.publicName, 'Alice')
+  assert.deepEqual(availabilityOnly.body.busy[0].events, [])
+  const closed = await jobAction(event._id, 'stop', 1, moderator).expect(200)
+  assert.deepEqual(closed.body, { tasks: [], assignedJobsVisible: false })
+  await jobAction(event._id, 'start', 2, moderator).expect(403)
+  await jobAction(event._id, 'stop', 2, moderator).expect(403)
+})
 
 test('Moderators, upperEmployees, and Admins can read calendar endpoints', async () => {
   for (const user of [moderator, upperEmployee, admin]) {
@@ -353,11 +466,10 @@ test('upperEmployees retain moderator permission to cancel scheduled tasks', asy
 
 test('a job stores its type, address, employee, times, notes, and author', async () => {
   const response = await eventRequest({
-    title: ' Installation ',
     address: ' 10 El Tahrir Street, Cairo ',
     notes: ' Bring tools. ',
   }).expect(201)
-  assert.equal(response.body.event.title, 'Installation')
+  assert.equal(response.body.event.title, 'Internal')
   assert.equal(response.body.event.type, 'Installation')
   assert.equal(response.body.event.address, '10 El Tahrir Street, Cairo')
   assert.equal(response.body.event.notes, 'Bring tools.')
@@ -373,7 +485,7 @@ test('a job stores its type, address, employee, times, notes, and author', async
   )
   assert.ok(activity.actorId.equals(moderator._id))
   assert.equal(activity.actorRole, 'Moderator')
-  assert.equal(activity.subjectName, 'Installation')
+  assert.equal(activity.subjectName, 'Internal')
   assert.equal(activity.subjectId, response.body.event._id)
   assert.equal(JSON.stringify(activity).includes('Bring tools'), false)
 })
@@ -401,7 +513,7 @@ test('overlapping jobs are rejected, while adjacent jobs are allowed', async () 
 test('availability lists busy jobs and other free employees for the entire interval', async () => {
   await eventRequest().expect(201)
   await eventRequest({
-    title: 'Repair',
+    type: 'Fixing',
     employeeId: bob._id.toString(),
   }).expect(201)
   const response = await availability(
@@ -416,7 +528,7 @@ test('availability lists busy jobs and other free employees for the entire inter
     response.body.busy.map(({ employee }) => employee.publicName),
     ['Alice', 'Bob'],
   )
-  assert.equal(response.body.busy[0].events[0].title, 'Installation')
+  assert.equal(response.body.busy[0].events[0].title, 'Internal')
   assert.equal(response.body.busy[0].events[0].type, 'Installation')
   assert.equal(
     response.body.busy[0].events[0].address,
@@ -452,6 +564,7 @@ test('calendar queries include overnight jobs and exclude events ending at the r
 test('invalid dates, ranges, fields, and non-employee assignments are rejected before booking', async () => {
   for (const body of [
     { title: '' },
+    { title: 'Installation' },
     { title: 'a'.repeat(141) },
     { type: null },
     { type: '' },
@@ -485,8 +598,8 @@ test('invalid dates, ranges, fields, and non-employee assignments are rejected b
 
 test('concurrent requests use a conditional atomic write and only one overlapping job is stored', async () => {
   const responses = await Promise.all([
-    eventRequest({ title: 'First' }),
-    eventRequest({ title: 'Second' }),
+    eventRequest({ type: 'Fixing' }),
+    eventRequest({ type: 'Installation' }),
   ])
   assert.deepEqual(
     responses.map((response) => response.status).sort(),
@@ -497,6 +610,94 @@ test('concurrent requests use a conditional atomic write and only one overlappin
     activityEntries.filter((entry) => entry.action === 'event.created').length,
     1,
   )
+})
+
+test('concurrent bookings apply extra pay exactly once when they cross the monthly quota', async (t) => {
+  const policy = { jobsPerMonth: 1, extraPaymentPercentage: 10 }
+  t.mock.method(User.collection, 'findOne', async ({ _id }) =>
+    _id.equals(alice._id) ? { ...alice, ...policy } : moderator,
+  )
+  const baseCost = 10.05
+  const secondSlot = { startAt: endAt, endAt: '2026-10-27T11:00:00.000Z' }
+  await eventRequest().expect(400)
+  await eventRequest({ baseCost, extraPayment: 123 }).expect(400)
+  for (const invalidCost of [-1, 1.001, null, '10', 10_000_000]) {
+    await eventRequest({ baseCost: invalidCost }).expect(400)
+  }
+  assert.equal(schedules.size, 0)
+
+  const replies = await Promise.all([
+    eventRequest({ baseCost }).expect(201),
+    eventRequest({ baseCost, ...secondSlot }).expect(201),
+  ])
+  const payments = replies
+    .map(({ body }) => body.event.payment)
+    .sort((a, b) => a.extraPayment - b.extraPayment)
+  assert.deepEqual(payments, [
+    {
+      baseCost,
+      extraPaymentPercentage: 0,
+      extraPayment: 0,
+      totalPayment: 10.05,
+    },
+    {
+      baseCost,
+      extraPaymentPercentage: 10,
+      extraPayment: 1.01,
+      totalPayment: 11.06,
+    },
+  ])
+  policy.extraPaymentPercentage = 25
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: secondSlot.endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.deepEqual(
+    calendar.body.events.map((event) => event.payment),
+    replies.map(({ body }) => body.event.payment),
+  )
+})
+
+test('availability and booking count assignments in the scheduled Cairo month', async (t) => {
+  const policy = { jobsPerMonth: 1, extraPaymentPercentage: 20 }
+  t.mock.method(User.collection, 'findOne', async ({ _id }) =>
+    _id.equals(alice._id) ? { ...alice, ...policy } : moderator,
+  )
+  t.mock.method(User.collection, 'find', async () => ({
+    toArray: async () => [{ ...alice, ...policy }],
+  }))
+  // UTC Oct 31, 22:00 is Cairo Nov 1, 00:00.
+  await eventRequest({
+    baseCost: 200,
+    startAt: '2026-10-31T21:00:00Z',
+    endAt: '2026-10-31T22:00:00Z',
+  }).expect(201)
+  const firstOfMonth = await eventRequest({
+    baseCost: 200,
+    startAt: '2026-10-31T22:00:00Z',
+    endAt: '2026-10-31T23:00:00Z',
+  }).expect(201)
+  assert.equal(firstOfMonth.body.event.payment.extraPayment, 0)
+
+  const nextSlot = {
+    startAt: '2026-11-02T09:00:00Z',
+    endAt: '2026-11-02T10:00:00Z',
+  }
+  const preview = await availability(
+    nextSlot.startAt,
+    nextSlot.endAt,
+    moderator,
+    {
+      jobPayment: 'true',
+    },
+  ).expect(200)
+  const [employee] = preview.body.available
+  assert.equal(employee.monthlyJobCount, 1)
+  assert.equal(employee.jobsPerMonth, 1)
+  assert.equal(employee.extraPaymentPercentage, 20)
+  const extra = await eventRequest({ ...nextSlot, baseCost: 200 }).expect(201)
+  assert.equal(extra.body.event.payment.totalPayment, 240)
 })
 
 test('cancelling an event frees the employee and missing events return 404', async () => {
@@ -525,7 +726,7 @@ test('cancelling an event frees the employee and missing events return 404', asy
     (entry) => entry.action === 'event.cancelled',
   )
   assert.equal(cancellations.length, 1)
-  assert.equal(cancellations[0].actorRole, 'Admin')
+  assert.equal(cancellations[0].actorRole, 'Director')
   assert.equal(cancellations[0].subjectId, response.body.event._id)
 })
 
@@ -541,7 +742,7 @@ test('the model enforces event boundaries and unique employee schedules', async 
       employeeName: 'Alice',
       events: [
         {
-          title: 'Bad range',
+          title: 'Internal',
           type: 'Fixing',
           address: '10 El Tahrir Street, Cairo',
           startAt: new Date(endAt),
@@ -553,18 +754,18 @@ test('the model enforces event boundaries and unique employee schedules', async 
   )
 })
 
-test('all four task types can be booked and returned by the calendar', async () => {
-  const types = ['Fixing', 'Installation', 'Overlook', 'Internal']
+test('all three Internal task types can be booked and returned by the calendar', async () => {
+  const types = ['Fixing', 'Installation', 'Overlook']
   for (const [index, type] of types.entries()) {
     const start = `2026-10-27T${11 + index}:00:00.000Z`
     const end = `2026-10-27T${12 + index}:00:00.000Z`
     const response = await eventRequest({
       type,
-      ...(type === 'Internal' && { internalSubtype: 'air_jobs' }),
       address: '1 شارع التحرير، القاهرة',
       startAt: start,
       endAt: end,
     }).expect(201)
+    assert.equal(response.body.event.title, 'Internal')
     assert.equal(response.body.event.type, type)
     assert.equal(response.body.event.address, '1 شارع التحرير، القاهرة')
   }
@@ -579,28 +780,68 @@ test('all four task types can be booked and returned by the calendar', async () 
   )
 })
 
-test('Internal subtypes and optional custom text survive all job read paths', async () => {
+test('Fixing jobs preserve their optional maintenance type in calendar and employee views', async () => {
+  const types = ['periodic', 'fixing', 'contract']
+  for (const [index, maintenanceType] of types.entries()) {
+    const { body } = await eventRequest({
+      type: 'Fixing',
+      maintenanceType,
+      startAt: `2026-10-27T${10 + index}:00:00Z`,
+      endAt: `2026-10-27T${11 + index}:00:00Z`,
+    }).expect(201)
+    assert.equal(body.event.type, 'Fixing')
+    assert.equal(body.event.maintenanceType, maintenanceType)
+  }
+
+  const until = '2026-10-27T13:00:00Z'
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: until })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  const employee = await employeeTasks().expect(200)
+  const busy = await availability(startAt, until).expect(200)
+  for (const tasks of [
+    calendar.body.events,
+    employee.body.tasks,
+    busy.body.busy[0].events,
+  ])
+    assert.deepEqual(
+      tasks.map((task) => task.maintenanceType),
+      types,
+    )
+})
+
+test('maintenance types reject unknown values and work only with Fixing', async () => {
+  for (const invalid of [
+    { type: 'Fixing', maintenanceType: 'unknown' },
+    { type: 'Fixing', maintenanceType: ['periodic'] },
+    { type: 'Fixing', maintenanceType: null },
+    { type: 'Installation', maintenanceType: 'periodic' },
+    { title: 'Central', type: 'custom', maintenanceType: 'contract' },
+  ])
+    await eventRequest(invalid).expect(400)
+  assert.equal(schedules.size, 0)
+})
+
+test('Central task types and optional custom text survive all job read paths', async () => {
   const description = 'افحص الوحدة في السطح\nBring a long ladder.'
-  const cases = Object.keys(INTERNAL_TASK_SUBTYPES).map((internalSubtype) => ({
-    internalSubtype,
-    customJobDescription:
-      internalSubtype === 'custom' ? `  ${description}  ` : undefined,
+  const cases = Object.keys(TASK_TYPES_BY_JOB_TITLE.Central).map((type) => ({
+    type,
+    customJobDescription: type === 'custom' ? `  ${description}  ` : undefined,
   }))
-  cases.push({ internalSubtype: 'custom' })
-  const fields = (task) => [task.internalSubtype, task.customJobDescription]
+  cases.push({ type: 'custom' })
+  const fields = (task) => [task.title, task.type, task.customJobDescription]
   const expected = []
-  for (const [
-    index,
-    { internalSubtype, customJobDescription },
-  ] of cases.entries()) {
+  for (const [index, { type, customJobDescription }] of cases.entries()) {
     const response = await eventRequest({
-      type: 'Internal',
-      internalSubtype,
+      title: 'Central',
+      type,
       customJobDescription,
       startAt: `2026-10-27T${10 + index}:00:00.000Z`,
       endAt: `2026-10-27T${11 + index}:00:00.000Z`,
     }).expect(201)
-    expected.push([internalSubtype, customJobDescription?.trim()])
+    expected.push(['Central', type, customJobDescription?.trim()])
     assert.deepEqual(fields(response.body.event), expected.at(-1))
   }
   const until = '2026-10-27T15:00:00.000Z'
@@ -620,25 +861,28 @@ test('Internal subtypes and optional custom text survive all job read paths', as
   const finished = response.body.tasks.find((task) => task._id === custom._id)
   assert.equal(finished.status, 'completed')
   assert.equal(finished.completionReport, null)
-  assert.deepEqual(fields(finished), ['custom', description])
+  assert.deepEqual(fields(finished), ['Central', 'custom', description])
 })
 
-test('invalid Internal subtype and custom description combinations are rejected', async () => {
+test('mismatched titles and task types and invalid custom descriptions are rejected', async () => {
   for (const invalid of [
     { type: 'Internal' },
-    { type: 'Internal', internalSubtype: 'other' },
-    { type: 'Internal', internalSubtype: '__proto__' },
+    { type: 'air_jobs' },
+    { title: 'Central', type: 'Installation' },
+    { title: 'Central', type: 'Internal' },
+    { title: 'Central', type: '__proto__' },
+    { title: ['Central'], type: 'air_jobs' },
     { internalSubtype: 'air_jobs' },
     { customJobDescription: 'Use a spare bracket' },
     {
-      type: 'Internal',
-      internalSubtype: 'air_jobs',
+      title: 'Central',
+      type: 'air_jobs',
       customJobDescription: 'Use a spare bracket',
     },
-    { type: 'Internal', internalSubtype: 'custom', customJobDescription: 15 },
+    { title: 'Central', type: 'custom', customJobDescription: 15 },
     {
-      type: 'Internal',
-      internalSubtype: 'custom',
+      title: 'Central',
+      type: 'custom',
       customJobDescription: 'a'.repeat(MAX_CUSTOM_JOB_DESCRIPTION_LENGTH + 1),
     },
   ]) {
@@ -647,8 +891,8 @@ test('invalid Internal subtype and custom description combinations are rejected'
   assert.equal(schedules.size, 0)
 })
 
-test('missing task type or address is rejected before a schedule is written', async () => {
-  for (const field of ['type', 'address']) {
+test('missing title, task type, or address is rejected before a schedule is written', async () => {
+  for (const field of ['title', 'type', 'address']) {
     await eventRequest({ [field]: undefined }).expect(400)
   }
   assert.equal(schedules.size, 0)
@@ -657,6 +901,7 @@ test('missing task type or address is rejected before a schedule is written', as
 test('legacy jobs without task type or address remain readable and cancellable', async () => {
   const response = await eventRequest().expect(201)
   const event = schedules.get(alice._id.toString()).events[0]
+  event.title = 'Legacy installation'
   delete event.type
   delete event.address
   const calendar = await request(app)
@@ -665,6 +910,7 @@ test('legacy jobs without task type or address remain readable and cancellable',
     .set('Cookie', sessionCookie(moderator))
     .expect(200)
   assert.equal(calendar.body.events[0].type, '')
+  assert.equal(calendar.body.events[0].title, 'Legacy installation')
   assert.equal(calendar.body.events[0].address, '')
   const busy = await availability().expect(200)
   assert.equal(busy.body.busy[0].events[0].type, '')
@@ -677,7 +923,7 @@ test('legacy jobs without task type or address remain readable and cancellable',
 
 test('the model requires task addresses and restricts types independently of the API', async () => {
   const base = {
-    title: 'Site visit',
+    title: 'Internal',
     type: 'Overlook',
     address: '10 El Tahrir Street, Cairo',
     startAt,
@@ -685,8 +931,12 @@ test('the model requires task addresses and restricts types independently of the
     createdBy: moderator._id,
   }
   for (const invalid of [
+    { title: 'Site visit' },
+    { title: 'Central' },
+    { type: 'air_jobs' },
     { type: undefined },
     { type: 'Repair' },
+    { maintenanceType: 'contract' },
     { address: undefined },
     { address: '   ' },
     { address: 'a'.repeat(501) },
@@ -700,18 +950,34 @@ test('the model requires task addresses and restricts types independently of the
       { name: 'ValidationError' },
     )
   }
+  const legacy = EmployeeSchedule.hydrate({
+    _id: new mongoose.Types.ObjectId(),
+    employee: alice._id,
+    employeeName: 'Alice',
+    events: [
+      {
+        ...base,
+        _id: new mongoose.Types.ObjectId(),
+        title: 'Saved custom job',
+        type: 'Internal',
+        internalSubtype: 'custom',
+      },
+    ],
+  })
+  await legacy.validate()
+  legacy.events[0].status = 'in_progress'
+  await legacy.validate()
 })
 
 test('employees receive only their own assigned tasks with full job details in schedule order', async () => {
   await eventRequest({
-    title: 'Later installation',
     notes: 'Bring tools.\nCall on arrival.',
     startAt: endAt,
     endAt: '2026-10-27T11:00:00Z',
   }).expect(201)
-  await eventRequest({ title: 'Earlier repair', type: 'Fixing' }).expect(201)
+  await eventRequest({ type: 'Fixing' }).expect(201)
   await eventRequest({
-    title: 'Bob private job',
+    type: 'Overlook',
     employeeId: bob._id.toString(),
   }).expect(201)
 
@@ -721,8 +987,8 @@ test('employees receive only their own assigned tasks with full job details in s
     .expect(200)
   assert.equal(headers['cache-control'], 'no-store')
   assert.deepEqual(
-    body.tasks.map((task) => task.title),
-    ['Earlier repair', 'Later installation'],
+    body.tasks.map((task) => task.type),
+    ['Fixing', 'Installation'],
   )
   const [earlier, later] = body.tasks
   assert.equal(earlier.type, 'Fixing')
@@ -767,11 +1033,10 @@ test('employees receive only their own assigned tasks with full job details in s
 })
 
 test('employee task queries cannot select another employee or use forged role headers', async () => {
-  await eventRequest({ title: 'Alice job' }).expect(201)
-  await eventRequest({
-    title: 'Bob private job',
-    employeeId: bob._id.toString(),
-  }).expect(201)
+  const alicesJob = (await eventRequest().expect(201)).body.event
+  const bobsJob = (
+    await eventRequest({ employeeId: bob._id.toString() }).expect(201)
+  ).body.event
   const response = await request(app)
     .get('/api/employee/tasks')
     .query({ employeeId: bob._id.toString(), role: 'Admin' })
@@ -780,16 +1045,16 @@ test('employee task queries cannot select another employee or use forged role he
     .set('Cookie', sessionCookie(alice))
     .expect(200)
   assert.deepEqual(
-    response.body.tasks.map((task) => task.title),
-    ['Alice job'],
+    response.body.tasks.map((task) => task._id),
+    [alicesJob._id],
   )
   const own = await request(app)
     .get('/api/employee/tasks')
     .set('Cookie', sessionCookie(bob))
     .expect(200)
   assert.deepEqual(
-    own.body.tasks.map((task) => task.title),
-    ['Bob private job'],
+    own.body.tasks.map((task) => task._id),
+    [bobsJob._id],
   )
 })
 
@@ -850,7 +1115,7 @@ test('employee task details support legacy assignments and missing creator accou
   assert.equal(response.body.tasks[0].type, '')
   assert.equal(response.body.tasks[0].address, '')
   assert.equal(response.body.tasks[0].assignedBy, '')
-  assert.equal(response.body.tasks[0].title, 'Installation')
+  assert.equal(response.body.tasks[0].title, 'Internal')
 })
 
 test('starting a waiting job persists its state and exposes it to both portals', async () => {
@@ -936,8 +1201,8 @@ async function activeInstallation() {
 
 async function activeSmallHorsepowerJob() {
   const { body } = await eventRequest({
-    type: 'Internal',
-    internalSubtype: SMALL_HORSEPOWER_SUBTYPE,
+    title: 'Central',
+    type: SMALL_HORSEPOWER_SUBTYPE,
   }).expect(201)
   await jobAction(body.event._id, 'start').expect(200)
   return body.event
@@ -1008,7 +1273,8 @@ test('small horsepower reports appear in both portals and support customer confi
   }).expect(200)
   const [completed] = response.body.tasks
   assert.equal(completed.status, 'completed')
-  assert.equal(completed.internalSubtype, SMALL_HORSEPOWER_SUBTYPE)
+  assert.equal(completed.title, 'Central')
+  assert.equal(completed.type, SMALL_HORSEPOWER_SUBTYPE)
   assert.equal(completed.version, 2)
   assert.deepEqual(completed.customerConfirmation, pendingConfirmation)
   assert.deepEqual(completed.completionReport, {
@@ -1067,8 +1333,11 @@ test('small horsepower reports appear in both portals and support customer confi
 
 test('existing small horsepower reports get a customer link on demand', async () => {
   const task = await activeSmallHorsepowerJob()
-  await finishSmallHorsepowerJob(task).expect(200)
   const stored = schedules.get(String(alice._id)).events[0]
+  stored.title = 'Legacy device installation'
+  stored.type = 'Internal'
+  stored.internalSubtype = SMALL_HORSEPOWER_SUBTYPE
+  await finishSmallHorsepowerJob(task).expect(200)
   stored.customerReviewKey = null
   stored.customerConfirmation = null
   const link = await customerLink(task)
@@ -1459,8 +1728,8 @@ test('a concurrent work change cleans up staged photos without attaching the rep
 test('other task types reject Fixing reports and malformed multipart fields are rejected', async () => {
   const task = (
     await eventRequest({
-      type: 'Internal',
-      internalSubtype: 'air_jobs',
+      title: 'Central',
+      type: 'air_jobs',
     }).expect(201)
   ).body.event
   await jobAction(task._id, 'start').expect(200)
@@ -1831,11 +2100,13 @@ test('older completed Fixing reports can receive a customer link when reopened',
 test('finishing a legacy Internal job without a subtype prevents it from being started again', async () => {
   const created = (
     await eventRequest({
-      type: 'Internal',
-      internalSubtype: 'air_jobs',
+      title: 'Central',
+      type: 'air_jobs',
     }).expect(201)
   ).body.event
-  delete schedules.get(alice._id.toString()).events[0].internalSubtype
+  const legacy = schedules.get(alice._id.toString()).events[0]
+  legacy.title = 'Legacy Internal job'
+  legacy.type = 'Internal'
   const started = (await jobAction(created._id, 'start').expect(200)).body
     .tasks[0]
   const finished = (await jobAction(created._id, 'finish', 1).expect(200)).body
@@ -1937,8 +2208,8 @@ test('concurrent starts of different jobs allow only one active job per employee
 test('duplicate starts and competing finish/stop requests apply each version at most once', async () => {
   const created = (
     await eventRequest({
-      type: 'Internal',
-      internalSubtype: 'air_jobs',
+      title: 'Central',
+      type: 'air_jobs',
     }).expect(201)
   ).body.event
   const starts = await Promise.all([
@@ -2279,7 +2550,7 @@ test('Overlook reports can provision a missing customer key and reject mismatche
 
 test('the model validates job statuses and nonnegative integer versions', async () => {
   const base = {
-    title: 'Site visit',
+    title: 'Internal',
     type: 'Overlook',
     address: 'Cairo',
     startAt,

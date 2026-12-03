@@ -35,7 +35,7 @@ body:has(dialog[open]) {
   .admin-shell .danger-button,
   .admin-login .primary-button {
     min-height: 48px;
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .admin-shell input:not([type='checkbox']):not([type='radio']),
   .admin-login input:not([type='checkbox']):not([type='radio']),
@@ -45,7 +45,7 @@ body:has(dialog[open]) {
     min-height: 48px;
     min-width: 0;
     max-width: 100%;
-    font-size: 16px;
+    font-size: var(--font-lead);
   }
   .admin-shell .admin-modal textarea {
     min-height: 120px;
@@ -53,12 +53,12 @@ body:has(dialog[open]) {
   .admin-shell .user-fields > label,
   .admin-login .user-fields > label,
   .admin-shell .calendar-time-fields label {
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .admin-shell .role-option {
     min-height: 48px;
     padding: 12px;
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .admin-shell .role-option input {
     width: 22px;
@@ -68,7 +68,7 @@ body:has(dialog[open]) {
     min-height: 44px;
     align-items: flex-start;
     padding-block: 10px;
-    font-size: 14px;
+    font-size: var(--font-reading);
     color: #526f35;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -103,7 +103,7 @@ body:has(dialog[open]) {
     flex-basis: 100%;
     width: 100%;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--font-body);
   }
   .portal-navigation:has(> a:only-child) {
     display: none;
@@ -143,7 +143,7 @@ body:has(dialog[open]) {
     flex-wrap: wrap;
     width: 100%;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--font-body);
   }
   .admin-portal-shortcuts a {
     flex: 1 1 120px;
@@ -168,11 +168,11 @@ body:has(dialog[open]) {
     min-width: 0;
   }
   .admin-shell .page-heading h1 {
-    font-size: 28px;
+    font-size: 2rem;
     overflow-wrap: anywhere;
   }
   .admin-shell .page-heading .muted {
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .admin-shell .muted,
   .admin-login .muted,
@@ -192,7 +192,7 @@ body:has(dialog[open]) {
   .admin-shell .admin-alert {
     align-items: flex-start;
     gap: 10px;
-    font-size: 14px;
+    font-size: var(--font-reading);
     overflow-wrap: anywhere;
   }
   .admin-shell .users-card-heading {
@@ -206,7 +206,7 @@ body:has(dialog[open]) {
   .admin-shell .users-card-heading .muted,
   .admin-shell .field-hint,
   .admin-shell .modal-intro {
-    font-size: 13px;
+    font-size: var(--font-body);
   }
 
   .admin-login {
@@ -231,7 +231,7 @@ body:has(dialog[open]) {
   }
   .login-form-wrap > .muted,
   .login-note {
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .login-note {
     margin-top: 24px;
@@ -264,7 +264,7 @@ body:has(dialog[open]) {
   }
   .admin-modal .modal-heading h2 {
     min-width: 0;
-    font-size: 20px;
+    font-size: 1.375rem;
     overflow-wrap: anywhere;
   }
   .admin-modal .modal-actions {
@@ -297,13 +297,13 @@ body:has(dialog[open]) {
   }
   .employee-task-table thead th {
     padding: 12px 16px;
-    font-size: 12px;
+    font-size: var(--font-ui);
   }
   .employee-task-table th button {
     min-height: 96px;
     padding: 16px;
     gap: 16px;
-    font-size: 16px;
+    font-size: var(--font-lead);
   }
   .employee-task-summary {
     min-width: 0;
@@ -313,20 +313,20 @@ body:has(dialog[open]) {
     gap: 4px;
     margin-top: 6px;
     color: #68785b;
-    font-size: 13px;
+    font-size: var(--font-body);
     font-weight: 400;
   }
   .employee-task-info dt,
   .employee-task-list-heading p,
   .employee-task-message {
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .employee-task-info dd {
-    font-size: 16px;
+    font-size: var(--font-lead);
     color: #34452f;
   }
   .employee-task-timezone {
-    font-size: 12px;
+    font-size: var(--font-ui);
   }
 
   .admin-user-table .admin-desktop-column {
@@ -342,7 +342,7 @@ body:has(dialog[open]) {
   .admin-user-table th,
   .admin-user-table td {
     padding: 16px 12px;
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .admin-user-table .table-person {
     align-items: flex-start;
@@ -358,7 +358,7 @@ body:has(dialog[open]) {
   .mobile-user-meta {
     display: block;
     margin-top: 6px;
-    font-size: 12px;
+    font-size: var(--font-ui);
     color: #6d7b64;
     overflow-wrap: anywhere;
   }
@@ -393,7 +393,7 @@ body:has(dialog[open]) {
     width: 100%;
   }
   .month-navigation h2 {
-    font-size: 18px;
+    font-size: 1.25rem;
     min-width: 0;
   }
   .calendar-toolbar-actions {
@@ -445,42 +445,43 @@ body:has(dialog[open]) {
     justify-content: center;
     gap: 4px;
     width: 100%;
-    height: 66px;
+    height: auto;
+    min-height: 66px;
     margin: 0;
     border-radius: 7px;
-    font-size: 15px;
+    font-size: var(--font-lead);
   }
   .calendar-mobile-job-count {
     display: block;
     min-height: 15px;
-    font-size: 10px;
-    white-space: nowrap;
+    font-size: var(--font-dense);
+    overflow-wrap: anywhere;
   }
   .calendar-weekdays span {
-    font-size: 11px;
+    font-size: var(--font-dense);
   }
   .agenda-event-body strong,
   .availability-person strong {
-    font-size: 15px;
+    font-size: var(--font-lead);
   }
   .agenda-event-body span,
   .availability-person div span,
   .availability-rule,
   .availability-empty {
-    font-size: 13px;
+    font-size: var(--font-body);
   }
   .availability-person .assign-button {
-    font-size: 14px;
+    font-size: var(--font-reading);
     padding-inline: 10px;
   }
   .busy-jobs strong,
   .busy-jobs span,
   .event-details dt,
   .detail-availability {
-    font-size: 13px;
+    font-size: var(--font-body);
   }
   .event-details dd {
-    font-size: 16px;
+    font-size: var(--font-lead);
   }
   .availability-card {
     padding: 20px 16px;
@@ -492,7 +493,7 @@ body:has(dialog[open]) {
   }
   .statistics-filters label {
     min-width: 0;
-    font-size: 14px;
+    font-size: var(--font-reading);
   }
   .statistics-filters form > button {
     width: 100%;
@@ -533,13 +534,13 @@ body:has(dialog[open]) {
     max-width: none;
     padding: 0;
     border: 0;
-    font-size: 14px;
+    font-size: var(--font-reading);
     overflow-wrap: anywhere;
   }
   .statistics-table td[data-label]::before {
     content: attr(data-label);
     display: block;
-    font-size: 12px;
+    font-size: var(--font-ui);
     color: #76846b;
     margin-bottom: 6px;
   }

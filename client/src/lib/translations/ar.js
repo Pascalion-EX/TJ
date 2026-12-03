@@ -20,7 +20,7 @@ export default {
   PORTAL: 'البوابة',
   'TJ | Workspace': 'TJ | مساحة العمل',
   'TJ | Portal': 'TJ | البوابة',
-  'TJ | Admin': 'TJ | الإدارة',
+  'TJ | Director': 'TJ | الإدارة',
   'TJ | Moderator calendar': 'TJ | تقويم المشرف',
   'TJ | My tasks': 'TJ | مهامي',
   'TJ | Job in progress': 'TJ | مهمة قيد التنفيذ',
@@ -28,20 +28,54 @@ export default {
   'TJ | Customer confirmation': 'TJ | تأكيد العميل',
   'TJ | Employee tracking': 'TJ | تتبع الموظفين',
   'TJ | Review your service': 'TJ | مراجعة الخدمة',
-  Admin: 'مدير',
-  Administrator: 'مدير النظام',
-  Administrators: 'المديرون',
+  Director: 'مدير',
+  'Deputy Director': 'نائب المدير',
+  'First Employee': 'الموظف الأول',
+  Technical: 'فني',
+  'Technical Helper': 'مساعد فني',
+  Directors: 'المديرون',
   Moderator: 'مشرف',
   Moderators: 'المشرفون',
   Employee: 'موظف',
   Employess: 'موظف',
+  'Role permissions': 'صلاحيات الأدوار',
+  'Role to edit': 'الدور المراد تعديله',
+  'Changes apply to every account with the selected role. Directors always have full access.':
+    'تُطبَّق التغييرات على كل حساب يحمل الدور المحدد. يتمتع المسؤولون دائماً بكامل الصلاحيات.',
+  'Jobs and workspace': 'المهام ومساحة العمل',
+  'See jobs': 'عرض المهام',
+  'No jobs': 'لا يمكن عرض المهام',
+  'Assigned jobs only': 'المهام الموكلة فقط',
+  'Assigned jobs and team calendar': 'المهام الموكلة وتقويم الفريق',
+  'Start assigned jobs': 'بدء المهام الموكلة',
+  'See activity statistics': 'عرض إحصاءات النشاط',
+  'See who is available for work': 'معرفة الأشخاص المتاحين للعمل',
+  'Starting jobs requires access to assigned jobs.':
+    'يتطلب بدء المهام صلاحية عرض المهام الموكلة.',
+  'See other users': 'عرض المستخدمين الآخرين',
+  'Choose which roles appear in the user directory.':
+    'اختر الأدوار التي تظهر في دليل المستخدمين.',
+  'Loading role permissions…': 'جارٍ تحميل صلاحيات الأدوار…',
+  'Unsaved changes': 'تغييرات غير محفوظة',
+  'Save permissions': 'حفظ الصلاحيات',
+  'Permissions saved for {role}.': 'تم حفظ صلاحيات دور {role}.',
+  'User directory': 'دليل المستخدمين',
+  'TJ | User directory': 'TJ | دليل المستخدمين',
+  'Loading users…': 'جارٍ تحميل المستخدمين…',
+  'No users in the allowed roles.':
+    'لا يوجد مستخدمون في الأدوار المسموح بعرضها.',
+  'Your role has no workspace permissions yet. Contact a Director for access.':
+    'لم تُمنح صلاحيات مساحة العمل لدورك بعد. تواصل مع المسؤول للحصول عليها.',
+  'TJ | Team availability': 'TJ | توفر الفريق',
+  'This report includes activity recorded since tracking was enabled.':
+    'يتضمن هذا التقرير النشاط المسجل منذ تفعيل التتبع.',
   Employees: 'الموظفون',
   'Upper employee': 'موظف أول',
-  'Admin portal': 'بوابة المدير',
+  'Director portal': 'بوابة المدير',
   'Moderator portal': 'بوابة المشرف',
   'Employee portal': 'بوابة الموظف',
-  'Admin access': 'صلاحيات المدير',
-  'Admin-managed accounts': 'حسابات يديرها المدير',
+  'Director access': 'صلاحيات المدير',
+  'Director-managed accounts': 'حسابات يديرها المدير',
   'You manage who belongs here.': 'يمكنك إدارة المستخدمين المصرح لهم بالدخول.',
   'One workspace. The right people.': 'مساحة عمل واحدة تجمع الفريق المناسب.',
   'Welcome back.': 'مرحبًا بعودتك.',
@@ -56,9 +90,9 @@ export default {
   'Signing in…': 'جارٍ تسجيل الدخول…',
   'Sign out': 'تسجيل الخروج',
   'Accounts are created by an administrator.': 'ينشئ مدير النظام الحسابات.',
-  'Contact your Admin if you need access.':
+  'Contact your Director if you need access.':
     'تواصل مع المدير للحصول على صلاحية الدخول.',
-  'Only administrators can create and manage accounts.':
+  'Only Directors can create and manage accounts.':
     'يمكن للمديرين فقط إنشاء الحسابات وإدارتها.',
   'The username or password is incorrect.':
     'اسم المستخدم أو كلمة المرور غير صحيحة.',
@@ -70,9 +104,9 @@ export default {
     'تغيّرت صلاحياتك. يرجى تسجيل الدخول مجددًا.',
   'Could not sign out. Please try again.':
     'تعذّر تسجيل الخروج. يرجى المحاولة مجددًا.',
-  'Your account has no portal access. Contact your Admin.':
+  'Your account has no portal access. Contact your Director.':
     'لا يملك حسابك صلاحية دخول أي بوابة. تواصل مع المدير.',
-  'Your account must have exactly one role. Contact your Admin.':
+  'Your account must have exactly one role. Contact your Director.':
     'يجب أن يكون لحسابك دور واحد فقط. تواصل مع المدير.',
   'Restoring your session…': 'جارٍ استعادة جلستك…',
   'Restoring your job status…': 'جارٍ استعادة حالة مهمتك…',
@@ -121,6 +155,10 @@ export default {
   Name: 'الاسم',
   Role: 'الدور',
   'Account role': 'دور الحساب',
+  'Jobs per month': 'عدد المهام شهريًا',
+  'Extra payment (%)': 'نسبة الأجر الإضافي (%)',
+  'Applied to the base cost of each job above the monthly limit.':
+    'تُطبّق هذه النسبة على التكلفة الأساسية لكل مهمة تتجاوز الحد الشهري.',
   'All roles': 'جميع الأدوار',
   'All users': 'جميع المستخدمين',
   'Total users': 'إجمالي المستخدمين',
@@ -150,11 +188,11 @@ export default {
   Delete: 'حذف',
   Created: 'تاريخ الإنشاء',
   You: 'أنت',
-  'You cannot delete your own Admin account':
+  'You cannot delete your own Director account':
     'لا يمكنك حذف حساب المدير الخاص بك',
-  'You cannot delete your own Admin account.':
+  'You cannot delete your own Director account.':
     'لا يمكنك حذف حساب المدير الخاص بك.',
-  'You cannot remove your own Admin role.':
+  'You cannot remove your own Director role.':
     'لا يمكنك إزالة دور المدير من حسابك.',
   'At least 8 characters': 'ثمانية أحرف على الأقل',
   'Leave blank to keep current password':
@@ -167,9 +205,19 @@ export default {
   Tasks: 'المهام',
   'Task type': 'نوع المهمة',
   Fixing: 'صيانة',
+  'Maintenance type (optional)': 'نوع الصيانة (اختياري)',
+  'Choose a maintenance type': 'اختر نوع الصيانة',
+  'Periodic maintenance': 'صيانة دورية',
+  'Fixing maintenance': 'صيانة إصلاحية',
+  'Contract maintenance': 'صيانة تعاقدية',
   Installation: 'تركيب',
   Overlook: 'معاينة',
+  Central: 'مركزية',
   Internal: 'داخلية',
+  'Choose a job title': 'اختر عنوان المهمة',
+  'Many devices with different horsepower ratings':
+    'أجهزة متعددة بقدرات حصانية مختلفة',
+  'Sheet metal work': 'أعمال الصاج',
   'Internal job subtype': 'النوع الفرعي للمهمة الداخلية',
   'Choose an Internal job subtype': 'اختر النوع الفرعي للمهمة الداخلية',
   'Many devices with small horsepower': 'أجهزة متعددة بقدرة حصانية منخفضة',
@@ -177,6 +225,7 @@ export default {
     'قدرة حصانية عالية مع صاج حديد مموج',
   'Air jobs': 'أعمال الهواء',
   'Custom job': 'مهمة مخصصة',
+  'Custom jobs': 'مهام مخصصة',
   'Custom job description': 'وصف المهمة المخصصة',
   'Custom job description (optional)': 'وصف المهمة المخصصة (اختياري)',
   FIXING: 'الصيانة',
@@ -273,6 +322,14 @@ export default {
   Busy: 'مشغول',
   'Choose an available employee': 'اختر موظفًا متاحًا',
   'Checking availability…': 'جارٍ التحقق من التوفّر…',
+  'Base job cost': 'التكلفة الأساسية للمهمة',
+  '{count} assigned this month · {limit} before extra pay':
+    'المهام المسندة هذا الشهر: {count} · الحد قبل الأجر الإضافي: {limit}',
+  'Extra payment ({percentage})': 'الأجر الإضافي ({percentage})',
+  'Estimated total to pay': 'إجمالي المبلغ المقدّر للدفع',
+  'Total to pay': 'إجمالي المبلغ المستحق',
+  '{amount} extra payment · {total} total to pay':
+    'الأجر الإضافي {amount} · إجمالي المبلغ المستحق {total}',
   'Checking employees…': 'جارٍ التحقق من الموظفين…',
   'Retry availability': 'إعادة التحقق من التوفّر',
   'Free for the full time slot': 'متاح طوال الفترة المحددة',
@@ -282,9 +339,9 @@ export default {
   'No other employees are available.': 'لا يوجد موظفون آخرون متاحون.',
   'No overlapping jobs.': 'لا توجد مهام متداخلة.',
   'No employee accounts yet.': 'لا توجد حسابات موظفين بعد.',
-  'No employees yet. An Admin can create an Employee account in the Admin panel.':
+  'No employees yet. A Director can create an Employee account in the Director panel.':
     'لا يوجد موظفون بعد. يمكن للمدير إنشاء حساب موظف من لوحة الإدارة.',
-  'An Admin can add Employee accounts in the Admin panel.':
+  'A Director can add Employee accounts in the Director panel.':
     'يمكن للمدير إضافة حسابات موظفين من لوحة الإدارة.',
   'Already on a job': 'لديه مهمة بالفعل',
   'Already scheduled': 'مجدولة بالفعل',
@@ -331,8 +388,7 @@ export default {
   'Fixing completion report': 'تقرير إتمام الصيانة',
   'Installation completion report': 'تقرير إتمام التركيب',
   'Overlook completion report': 'تقرير إتمام المعاينة',
-  'Small horsepower devices completion report':
-    'تقرير إتمام مهمة الأجهزة ذات القدرة الحصانية المنخفضة',
+  'Device completion report': 'تقرير إتمام مهمة الأجهزة',
   '{type} completion report': 'تقرير إتمام {type}',
   'Complete the report for': 'أكمل تقرير مهمة',
   'to finish this job. Photos and extra notes are optional.':
@@ -541,7 +597,7 @@ export default {
   of: 'من',
   Previous: 'السابق',
   Next: 'التالي',
-  'Visible to Admins only. This report includes activity recorded since tracking was enabled.':
+  'Visible to Directors only. This report includes activity recorded since tracking was enabled.':
     'يظهر للمديرين فقط. يشمل هذا التقرير النشاط المسجّل منذ تفعيل التتبع.',
   'Clear statistics': 'مسح الإحصاءات',
   'Clear all statistics': 'مسح جميع الإحصاءات',
@@ -626,7 +682,7 @@ export default {
   'Paused in background': 'متوقفة مؤقتًا في الخلفية',
   'Sharing paused': 'المشاركة متوقفة مؤقتًا',
   'Sharing off': 'المشاركة متوقفة',
-  'Share your location with Admins, Moderators, and Upper employees during this job. Location history is kept for 30 days. You can stop sharing at any time.':
+  'Share your location with Directors, Moderators, and Upper employees during this job. Location history is kept for 30 days. You can stop sharing at any time.':
     'شارك موقعك مع المديرين والمشرفين والموظفين الأوائل أثناء هذه المهمة. يُحتفظ بسجل المواقع لمدة ٣٠ يومًا. يمكنك إيقاف المشاركة في أي وقت.',
   'Keep this page open and your phone unlocked for updates. Location may pause when the screen locks or this page is in the background.':
     'أبقِ الصفحة مفتوحة والهاتف غير مقفل لاستمرار التحديثات. قد تتوقف مشاركة الموقع عند قفل الشاشة أو تشغيل الصفحة في الخلفية.',

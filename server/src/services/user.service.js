@@ -1,6 +1,14 @@
-import { USER_ROLES } from '../models/user.model.js'
+import { normalizeRole, USER_ROLES } from '../../../shared/roles.js'
+import { MAX_EXTRA_PAYMENT_PERCENTAGE } from '../../../shared/job-payment.js'
 
-const allowedFields = new Set(['publicName', 'username', 'password', 'roles'])
+const allowedFields = new Set([
+  'publicName',
+  'username',
+  'password',
+  'roles',
+  'jobsPerMonth',
+  'extraPaymentPercentage',
+])
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 })
@@ -17,7 +25,7 @@ export function validateUserInput(body, creating = false) {
     fields.some((field) => !allowedFields.has(field))
   ) {
     throw badRequest(
-      'Provide only publicName, username, password, and roles fields.',
+      'Provide only publicName, username, password, roles, jobsPerMonth, and extraPaymentPercentage fields.',
     )
   }
 
@@ -59,14 +67,33 @@ export function validateUserInput(body, creating = false) {
   }
 
   if (Object.hasOwn(body, 'roles')) {
-    if (
-      !Array.isArray(body.roles) ||
-      body.roles.length !== 1 ||
-      !USER_ROLES.includes(body.roles[0])
-    ) {
+    const role =
+      Array.isArray(body.roles) && body.roles.length === 1
+        ? normalizeRole(body.roles[0])
+        : undefined
+    if (!USER_ROLES.includes(role)) {
       throw badRequest(`Choose exactly one role: ${USER_ROLES.join(', ')}.`)
     }
-    data.roles = body.roles
+    data.roles = [role]
+  }
+
+  if (Object.hasOwn(body, 'jobsPerMonth')) {
+    if (!Number.isSafeInteger(body.jobsPerMonth) || body.jobsPerMonth < 0)
+      throw badRequest('Jobs per month must be a nonnegative whole number.')
+    data.jobsPerMonth = body.jobsPerMonth
+  }
+
+  if (Object.hasOwn(body, 'extraPaymentPercentage')) {
+    const percentage = body.extraPaymentPercentage
+    if (
+      !Number.isSafeInteger(percentage) ||
+      percentage < 0 ||
+      percentage > MAX_EXTRA_PAYMENT_PERCENTAGE
+    )
+      throw badRequest(
+        'Extra payment must be a whole percentage from 0 to 100.',
+      )
+    data.extraPaymentPercentage = percentage
   }
 
   return data

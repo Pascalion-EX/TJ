@@ -6,6 +6,7 @@ import mongoose from 'mongoose'
 import jwt from 'jsonwebtoken'
 import request from 'supertest'
 import User from '../src/models/user.model.js'
+import { normalizeRole, USER_ROLES } from '../../shared/roles.js'
 import {
   configureTestAuth,
   sessionCookie,
@@ -109,7 +110,7 @@ test('a cookie restores the session on repeated requests, and logout clears it',
 })
 
 test('every supported role can log in and restore its own session', async () => {
-  for (const role of ['Admin', 'Moderator', 'Employess', 'upperEmployee']) {
+  for (const role of ['Admin', ...USER_ROLES]) {
     employee.roles = [role]
     const agent = request.agent(app)
     await agent
@@ -117,7 +118,7 @@ test('every supported role can log in and restore its own session', async () => 
       .send({ username: 'employee', password })
       .expect(200)
     const response = await agent.get('/api/auth/me').expect(200)
-    assert.deepEqual(response.body.user.roles, [role])
+    assert.deepEqual(response.body.user.roles, [normalizeRole(role)])
   }
 })
 

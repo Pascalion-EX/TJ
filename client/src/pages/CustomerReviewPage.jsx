@@ -1,5 +1,6 @@
 import { formatNumber, t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
+import { jobTitleLabel } from '../lib/calendar.js'
 import LanguageButton from '../components/LanguageButton.jsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import TaskCompletionReport from '../components/TaskCompletionReport.jsx'
@@ -142,7 +143,7 @@ export default function CustomerReviewPage({ taskId }) {
         ) : (
           <>
             <p className="customer-job-title" dir="auto">
-              {data.title}
+              {jobTitleLabel(data.title)}
             </p>
             {received ? (
               <section

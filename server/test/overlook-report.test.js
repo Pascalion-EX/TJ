@@ -24,7 +24,7 @@ function scheduleWithReport(completionReport) {
     employeeName: 'Employee',
     events: [
       {
-        title: 'Room inspection',
+        title: 'Internal',
         type: 'Overlook',
         address: 'Cairo',
         startAt: '2026-11-21T09:00:00Z',

@@ -6,6 +6,8 @@ import request from 'supertest'
 import { DateTime } from 'luxon'
 import User from '../src/models/user.model.js'
 import Activity from '../src/models/activity.model.js'
+import RolePermission from '../src/models/role-permission.model.js'
+import { defaultRolePermissions } from '../../shared/role-permissions.js'
 import { trackActivity } from '../src/middleware/activity.middleware.js'
 import { statisticsFilters } from '../src/services/statistics.service.js'
 import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
@@ -100,6 +102,66 @@ test('statistics permissions follow stored roles after an Admin is demoted', asy
     .set('Cookie', sessionCookie(admin))
     .expect(403)
   assert.equal(pipeline, null)
+})
+
+test('Director statistics include historical Admin activity under the new role', async () => {
+  facet.recent = [
+    {
+      actorRole: 'Admin',
+      action: 'portal.viewed',
+      subjectName: 'Admin portal',
+    },
+  ]
+  const { body } = await request(app)
+    .get('/api/admin/statistics')
+    .query({ role: 'Director' })
+    .set('Cookie', sessionCookie(admin))
+    .expect(200)
+  assert.deepEqual(pipeline[0].$match.actorRole, { $in: ['Director', 'Admin'] })
+  assert.deepEqual(pipeline[1].$facet.byRole[0].$group._id, {
+    $cond: [{ $eq: ['$actorRole', 'Admin'] }, 'Director', '$actorRole'],
+  })
+  assert.equal(body.recent[0].actorRole, 'Director')
+  assert.equal(body.recent[0].subjectName, 'Director portal')
+  assert.equal(
+    body.byRole.some(({ role }) => role === 'Admin'),
+    false,
+  )
+})
+
+test('delegated statistics provide aggregate counts while account records stay Admin-only', async (t) => {
+  const cookie = sessionCookie(moderator)
+  await request(app)
+    .get('/api/portal/statistics')
+    .set('Cookie', cookie)
+    .expect(403)
+  t.mock.method(RolePermission.collection, 'findOne', async ({ _id }) => ({
+    _id,
+    ...defaultRolePermissions(_id),
+    seeStatistics: true,
+  }))
+  facet.summary = [{ totalActions: 1, activePeople: 1 }]
+  facet.people = [{ username: admin.username }]
+  facet.recent = [{ actorName: admin.publicName }]
+  const { body } = await request(app)
+    .get('/api/portal/statistics')
+    .set('Cookie', cookie)
+    .expect(200)
+  assert.equal(body.summary.totalActions, 1)
+  assert.deepEqual(body.people, [])
+  assert.deepEqual(body.recent, [])
+  assert.equal(pipeline[1].$facet.people, undefined)
+  assert.equal(pipeline[1].$facet.recent, undefined)
+  await request(app)
+    .get('/api/portal/statistics')
+    .query({ userId: String(admin._id) })
+    .set('Cookie', cookie)
+    .expect(403)
+  await request(app)
+    .delete('/api/admin/statistics')
+    .set('Cookie', cookie)
+    .send({ confirmed: true })
+    .expect(403)
 })
 
 test('clearing statistics requires an existing Admin and rejects forged roles and untrusted origins', async (t) => {

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { connectDatabase } from '../config/db.js'
 import User from '../models/user.model.js'
+import { DIRECTOR_ROLE, normalizeRole } from '../../../shared/roles.js'
 
 try {
   await connectDatabase()
@@ -9,8 +10,18 @@ try {
     .lean()
   // Preserve the role that previously determined each account's home portal.
   const changes = users.map((user) => {
-    const role = ['Admin', 'Moderator', 'upperEmployee', 'Employess'].find(
-      (role) => user.roles.includes(role),
+    const role = [
+      DIRECTOR_ROLE,
+      'Deputy Director',
+      'Moderator',
+      'upperEmployee',
+      'First Employee',
+      'Employess',
+      'Technical',
+      'Technical Helper',
+      'User',
+    ].find((role) =>
+      user.roles.some((storedRole) => normalizeRole(storedRole) === role),
     )
     if (!role) throw new Error('An account has no supported role.')
     return { user, role }

@@ -6,16 +6,29 @@ import PortalModal from '../components/PortalModal.jsx'
 import TaskInfo from '../components/TaskInfo.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
 import { useEmployeeWork } from '../lib/employee-work.js'
-import { calendarTime, eventTimeLabel, taskTypeLabel } from '../lib/calendar.js'
+import {
+  calendarTime,
+  eventTimeLabel,
+  jobTitleLabel,
+  taskTypeLabel,
+} from '../lib/calendar.js'
 import { usePhoneLayout } from '../lib/responsive.js'
 import { navigate } from '../lib/navigation.js'
 import { hasCompletedReport } from '../../../shared/tasks.js'
+import {
+  canStartJobs,
+  permissionsFor,
+} from '../../../shared/role-permissions.js'
+import { useAuth } from '../lib/auth.js'
 import './employee.css'
 
 function StartTask({ task }) {
   useLanguage()
 
   const { act, busy, actionError } = useEmployeeWork()
+  const { session } = useAuth()
+  const waiting = !task.status || task.status === 'waiting'
+  if (waiting && !canStartJobs(permissionsFor(session.user))) return null
   return (
     <div className="employee-start-action">
       {actionError && (
@@ -23,7 +36,7 @@ function StartTask({ task }) {
           {t(actionError)}
         </p>
       )}
-      {!task.status || task.status === 'waiting' ? (
+      {waiting ? (
         <button
           type="button"
           className="primary-button"
@@ -59,7 +72,7 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
     return task ? (
       <PortalModal
         id="employee-task-details"
-        title={task.title}
+        title={jobTitleLabel(task.title)}
         onClose={onClose}
         busy={busy}
       >
@@ -80,7 +93,7 @@ function TaskDetails({ task, headingRef, onClose, phone }) {
             <div>
               <p className="eyebrow">{t('TASK DETAILS')}</p>
               <h2 id="employee-task-title" ref={headingRef} tabIndex={-1}>
-                {task.title}
+                {jobTitleLabel(task.title)}
               </h2>
             </div>
             <button
@@ -275,7 +288,7 @@ export default function EmployeeTasks() {
                           aria-controls="employee-task-details"
                         >
                           <span className="employee-task-summary">
-                            <span>{task.title}</span>
+                            <span>{jobTitleLabel(task.title)}</span>
                             <span className="employee-mobile-meta">
                               <TaskStatus status={task.status} />
                               <span>{taskTypeLabel(task)}</span>

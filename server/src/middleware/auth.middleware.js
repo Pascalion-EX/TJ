@@ -1,6 +1,7 @@
-import User, { USER_ROLES } from '../models/user.model.js'
+import User from '../models/user.model.js'
 import mongoose from 'mongoose'
-import { hasRole } from '../../../shared/roles.js'
+import { accountRole, hasRole } from '../../../shared/roles.js'
+import { getRolePermissions } from '../services/role-permission.service.js'
 import {
   clearSessionCookie,
   SESSION_COOKIE_NAME,
@@ -37,8 +38,7 @@ export async function identifyOptionalUser(req, _res, next) {
   // Logout must still clear the cookie for expired or unavailable sessions.
   try {
     const user = await sessionUser(req)
-    if (user?.roles.length === 1 && USER_ROLES.includes(user.roles[0]))
-      req.user = user
+    if (accountRole(user)) req.user = user
   } catch {
     // A database outage must not prevent signing out.
   }
@@ -49,9 +49,10 @@ export async function authenticate(req, res, next) {
   res.set('Cache-Control', 'no-store')
   const user = await sessionUser(req)
   if (!user) return unauthorized(res)
-  if (user.roles?.length !== 1 || !USER_ROLES.includes(user.roles[0])) {
+  if (!accountRole(user)) {
     return res.status(403).json({
-      message: 'Your account must have exactly one role. Contact your Admin.',
+      message:
+        'Your account must have exactly one role. Contact your Director.',
     })
   }
 
@@ -59,9 +60,9 @@ export async function authenticate(req, res, next) {
   next()
 }
 
-export function requireAdmin(req, res, next) {
-  if (req.user?.roles.length !== 1 || req.user.roles[0] !== 'Admin') {
-    return res.status(403).json({ message: 'Admin access is required.' })
+export function requireDirector(req, res, next) {
+  if (!hasRole(req.user)) {
+    return res.status(403).json({ message: 'Director access is required.' })
   }
   next()
 }
@@ -73,6 +74,24 @@ export function requireRole(...roles) {
         .status(403)
         .json({ message: 'You do not have access to this portal.' })
     }
+    next()
+  }
+}
+
+export async function loadPermissions(req, _res, next) {
+  req.permissions = await getRolePermissions(accountRole(req.user))
+  next()
+}
+
+export function permissionDenied(res) {
+  return res
+    .status(403)
+    .json({ message: 'Your role does not have this permission.' })
+}
+
+export function requirePermission(check) {
+  return (req, res, next) => {
+    if (!check(req.permissions, req.user)) return permissionDenied(res)
     next()
   }
 }

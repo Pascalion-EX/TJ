@@ -11,7 +11,7 @@
   background: #fff;
   color: #243e32;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-reading);
   cursor: pointer;
 }
 .language-button:hover {

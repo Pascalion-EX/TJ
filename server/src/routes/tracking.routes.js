@@ -1,11 +1,32 @@
 import { Router } from 'express'
-import { authenticate, requireRole } from '../middleware/auth.middleware.js'
+import {
+  authenticate,
+  loadPermissions,
+  permissionDenied,
+  requirePermission,
+} from '../middleware/auth.middleware.js'
+import {
+  canSeeAssignedJobs,
+  canSeeTracking,
+} from '../../../shared/role-permissions.js'
+import { hasRole } from '../../../shared/roles.js'
 import * as tracking from '../services/tracking.service.js'
+import { hasActiveTask } from '../services/calendar.service.js'
 
 const router = Router()
-router.use(authenticate)
-const employee = requireRole('Employess')
-const supervisor = requireRole('Moderator', 'upperEmployee')
+router.use(authenticate, loadPermissions)
+async function employee(req, res, next) {
+  if (
+    !hasRole(req.user, 'Employess') &&
+    !canSeeAssignedJobs(req.permissions) &&
+    !(await hasActiveTask(req.user))
+  )
+    return permissionDenied(res)
+  next()
+}
+const supervisor = requirePermission((permissions, user) =>
+  canSeeTracking(user, permissions),
+)
 const changed = (req) =>
   req.app.get('trackingIO')?.to('tracking-supervisors').emit('tracking:changed')
 router.get('/current', employee, async (req, res) => {

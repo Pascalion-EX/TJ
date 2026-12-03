@@ -10,7 +10,7 @@
   margin: 0 0 14px;
 }
 .active-work-heading h1 {
-  font-size: clamp(26px, 4vw, 36px);
+  font-size: clamp(1.875rem, 1.25rem + 2vw, 2.375rem);
   font-weight: 650;
   margin: 16px 0 10px;
   line-height: 1.4;
@@ -44,7 +44,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: #627255;
-  font-size: 14px;
+  font-size: var(--font-reading);
 }
 #return-job-dialog .modal-heading {
   margin-bottom: 14px;
@@ -57,7 +57,7 @@
 }
 .employee-start-action > p {
   margin: 0 0 14px;
-  font-size: 14px;
+  font-size: var(--font-reading);
 }
 .admin-modal .employee-start-action {
   padding: 0 0 24px;
@@ -66,7 +66,7 @@
   margin-top: 8px;
 }
 .employee-task-table td > .task-status {
-  font-size: 12px;
+  font-size: var(--font-ui);
   margin: 0;
 }
 .work-access-state {

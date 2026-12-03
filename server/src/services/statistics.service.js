@@ -1,7 +1,13 @@
 import mongoose from 'mongoose'
 import { DateTime } from 'luxon'
 import Activity, { ACTIVITY_ACTIONS } from '../models/activity.model.js'
-import { USER_ROLES } from '../models/user.model.js'
+import {
+  DIRECTOR_ROLE,
+  LEGACY_ADMIN_ROLE,
+  normalizeRole,
+  storedRoleValues,
+  USER_ROLES,
+} from '../../../shared/roles.js'
 
 const ZONE = 'Africa/Cairo'
 const PAGE_SIZE = 20
@@ -36,7 +42,7 @@ export function statisticsFilters(query, now = DateTime.now().setZone(ZONE)) {
     throw badRequest('Provide only from, to, role, page, and userId filters.')
   const from = query.from ?? now.minus({ days: 29 }).toISODate()
   const to = query.to ?? now.toISODate()
-  const role = query.role ?? 'all'
+  const role = normalizeRole(query.role ?? 'all')
   const page = query.page ?? '1'
   for (const value of [from, to]) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
@@ -76,17 +82,30 @@ export function statisticsFilters(query, now = DateTime.now().setZone(ZONE)) {
   }
 }
 
-export async function getActivityStatistics(query) {
+export async function getActivityStatistics(query, includePeople = true) {
   const filters = statisticsFilters(query)
+  if (!includePeople && filters.userId)
+    throw Object.assign(new Error('Your role does not have this permission.'), {
+      status: 403,
+    })
   const { from, to, role, page, userId, start, end } = filters
+  const roleFilter =
+    role === DIRECTOR_ROLE ? { $in: storedRoleValues([role]) } : role
   const match = {
     createdAt: { $gte: start.toJSDate(), $lt: end.toJSDate() },
-    ...(role === 'all' ? {} : { actorRole: role }),
+    ...(role === 'all' ? {} : { actorRole: roleFilter }),
     ...(userId ? { actorId: new mongoose.Types.ObjectId(userId) } : {}),
   }
   const countAction = (action) => ({
     $sum: { $cond: [{ $eq: ['$action', action] }, 1, 0] },
   })
+  const actorRole = {
+    $cond: [
+      { $eq: ['$actorRole', LEGACY_ADMIN_ROLE] },
+      DIRECTOR_ROLE,
+      '$actorRole',
+    ],
+  }
   const [result] = await Activity.aggregate([
     { $match: match },
     {
@@ -108,7 +127,7 @@ export async function getActivityStatistics(query) {
         byRole: [
           {
             $group: {
-              _id: '$actorRole',
+              _id: actorRole,
               count: { $sum: 1 },
               people: { $addToSet: '$actorId' },
             },
@@ -137,29 +156,31 @@ export async function getActivityStatistics(query) {
             },
           },
         ],
-        people: [
-          { $sort: { createdAt: -1, _id: -1 } },
-          {
-            $group: {
-              _id: '$actorId',
-              name: { $first: '$actorName' },
-              username: { $first: '$actorUsername' },
-              role: { $first: '$actorRole' },
-              lastActive: { $first: '$createdAt' },
-              count: { $sum: 1 },
-              signIns: countAction('auth.login'),
-              eventsCreated: countAction('event.created'),
-              eventsCancelled: countAction('event.cancelled'),
+        ...(includePeople && {
+          people: [
+            { $sort: { createdAt: -1, _id: -1 } },
+            {
+              $group: {
+                _id: '$actorId',
+                name: { $first: '$actorName' },
+                username: { $first: '$actorUsername' },
+                role: { $first: actorRole },
+                lastActive: { $first: '$createdAt' },
+                count: { $sum: 1 },
+                signIns: countAction('auth.login'),
+                eventsCreated: countAction('event.created'),
+                eventsCancelled: countAction('event.cancelled'),
+              },
             },
-          },
-          { $sort: { count: -1, lastActive: -1, _id: 1 } },
-          { $limit: 50 },
-        ],
-        recent: [
-          { $sort: { createdAt: -1, _id: -1 } },
-          { $skip: (page - 1) * PAGE_SIZE },
-          { $limit: PAGE_SIZE },
-        ],
+            { $sort: { count: -1, lastActive: -1, _id: 1 } },
+            { $limit: 50 },
+          ],
+          recent: [
+            { $sort: { createdAt: -1, _id: -1 } },
+            { $skip: (page - 1) * PAGE_SIZE },
+            { $limit: PAGE_SIZE },
+          ],
+        }),
       },
     },
   ])
@@ -192,9 +213,14 @@ export async function getActivityStatistics(query) {
       count: result.byAction.find((item) => item._id === action)?.count || 0,
     })),
     daily,
-    people: result.people,
-    recent: result.recent.map((item) => ({
+    people: includePeople ? result.people : [],
+    recent: (includePeople ? result.recent : []).map((item) => ({
       ...item,
+      actorRole: normalizeRole(item.actorRole),
+      ...(item.action === 'portal.viewed' &&
+        item.subjectName === 'Admin portal' && {
+          subjectName: 'Director portal',
+        }),
       label: ACTIVITY_ACTIONS[item.action] || item.action,
     })),
     pagination: {
