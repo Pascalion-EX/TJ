@@ -3,6 +3,7 @@ import { createAdapter } from '@socket.io/redis-adapter'
 import Redis from 'ioredis'
 import cookieParser from 'cookie-parser'
 import { sessionUser } from '../middleware/auth.middleware.js'
+import { isTrustedOrigin } from '../middleware/origin.middleware.js'
 import { env } from '../config/env.js'
 import { canSeeTracking } from '../../../shared/role-permissions.js'
 import { accountRole } from '../../../shared/roles.js'
@@ -12,9 +13,9 @@ export async function attachTrackingSocket(server, app) {
   const io = new Server(server, {
     transports: ['websocket'],
     serveClient: false,
-    cors: { origin: env.clientOrigin, credentials: true },
+    cors: { origin: env.clientOrigins, credentials: true },
     allowRequest: (req, done) =>
-      done(null, req.headers.origin === env.clientOrigin),
+      done(null, isTrustedOrigin(req.headers.origin)),
   })
   const redis = []
   if (env.redisUrl) {

@@ -9,6 +9,8 @@ import { configureTestAuth, sessionCookie } from '../test-support/auth.js'
 
 configureTestAuth()
 const origin = 'http://localhost:5173'
+const tunnelOrigin = 'https://tj-dev.trycloudflare.com'
+process.env.CLIENT_ORIGINS = tunnelOrigin
 const user = (role) => ({
   _id: new mongoose.Types.ObjectId(),
   username: role,
@@ -39,7 +41,7 @@ test('tracking socket authorizes supervisors and sends only invalidations, not c
     clients.forEach((client) => client.disconnect())
     await close()
   })
-  const connect = (account, requestOrigin = origin) => {
+  const connect = (account, requestOrigin) => {
     const socket = io(`http://127.0.0.1:${server.address().port}`, {
       autoConnect: false,
       reconnection: false,
@@ -53,8 +55,12 @@ test('tracking socket authorizes supervisors and sends only invalidations, not c
     clients.push(socket)
     return socket
   }
-  for (const account of [moderator, upperEmployee, admin]) {
-    const allowed = connect(account)
+  for (const [account, requestOrigin] of [
+    [moderator, origin],
+    [upperEmployee, origin],
+    [admin, tunnelOrigin],
+  ]) {
+    const allowed = connect(account, requestOrigin)
     await new Promise((resolve, reject) => {
       allowed.once('connect', resolve)
       allowed.once('connect_error', reject)
@@ -71,7 +77,7 @@ test('tracking socket authorizes supervisors and sends only invalidations, not c
   for (const [account, requestOrigin] of [
     [employee, origin],
     [null, origin],
-    [moderator, 'https://evil.example'],
+    [moderator, 'https://other-tunnel.trycloudflare.com'],
   ]) {
     const blocked = connect(account, requestOrigin)
     await new Promise((resolve, reject) => {

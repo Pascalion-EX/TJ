@@ -19,6 +19,8 @@ const routes = new Map([
   ['POST /api/employee/tasks/:id/action', 'task.updated'],
   ['GET /api/mod/availability', 'availability.checked'],
   ['POST /api/mod/events', 'event.created'],
+  ['PATCH /api/mod/events/:id', 'event.updated'],
+  ['PATCH /api/mod/events/:id/status', 'task.updated'],
   ['DELETE /api/mod/events/:id', 'event.cancelled'],
   ['POST /api/tracking/start', 'tracking.started'],
   ['POST /api/tracking/stop', 'tracking.stopped'],

@@ -320,5 +320,6 @@ const scheduleSchema = new mongoose.Schema(
 )
 
 scheduleSchema.index({ 'events.startAt': 1, 'events.endAt': 1 })
+scheduleSchema.index({ 'events.status': 1, 'events.endAt': 1 })
 
 export default mongoose.model('EmployeeSchedule', scheduleSchema)

@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   authenticate,
   loadPermissions,
+  requireDirector,
   requirePermission,
   requireRole,
 } from '../middleware/auth.middleware.js'
@@ -25,6 +26,8 @@ import {
   getAssignedTasks,
   updateAssignedTask,
   getCustomerLink,
+  updateEventEnd,
+  updateEventStatus,
 } from '../controllers/calendar.controller.js'
 
 const seeTeamJobs = requirePermission(canSeeTeamJobs)
@@ -54,6 +57,13 @@ modRoutes.post(
   seeAvailability,
   createEvent,
 )
+modRoutes.patch(
+  '/events/:id',
+  requireRole('Moderator'),
+  seeTeamJobs,
+  updateEventEnd,
+)
+modRoutes.patch('/events/:id/status', requireDirector, updateEventStatus)
 modRoutes.delete(
   '/events/:id',
   requireRole('Moderator', 'upperEmployee'),

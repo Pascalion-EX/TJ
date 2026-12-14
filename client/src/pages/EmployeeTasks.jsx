@@ -22,11 +22,18 @@ import {
 import { useAuth } from '../lib/auth.js'
 import './employee.css'
 
+const taskFilters = {
+  todo: 'To do',
+  completed: 'Completed',
+  expired: 'Expired',
+}
+
 function StartTask({ task }) {
   useLanguage()
 
   const { act, busy, actionError } = useEmployeeWork()
   const { session } = useAuth()
+  if (task.status === 'expired') return null
   const waiting = !task.status || task.status === 'waiting'
   if (waiting && !canStartJobs(permissionsFor(session.user))) return null
   return (
@@ -132,7 +139,7 @@ export default function EmployeeTasks() {
 
   const { tasks, refreshing, busy, error, refresh } = useEmployeeWork()
   const [selectedId, setSelectedId] = useState('')
-  const [showCompleted, setShowCompleted] = useState(false)
+  const [filter, setFilter] = useState('todo')
   const headingRef = useRef(null)
   const phone = usePhoneLayout()
   const loading = refreshing && !tasks.length
@@ -140,15 +147,25 @@ export default function EmployeeTasks() {
   const upcoming = []
   const pastDue = []
   const completed = []
+  const expired = []
   for (const task of tasks) {
     if (task.status === 'completed') completed.push(task)
+    else if (task.status === 'expired') expired.push(task)
     else if (calendarTime(task.endAt) <= today) pastDue.push(task)
     else upcoming.push(task)
   }
-  const visibleTasks = showCompleted
-    ? completed.reverse()
-    : [...upcoming, ...pastDue]
-  const selectedTask = visibleTasks.find((task) => task._id === selectedId)
+  const filteredTasks = {
+    todo: [...upcoming, ...pastDue],
+    completed: completed.reverse(),
+    expired: expired.reverse(),
+  }
+  const emptyTitles = {
+    todo: tasks.length ? t('You’re caught up') : t('No tasks assigned yet'),
+    completed: t('No completed jobs yet'),
+    expired: t('No expired jobs'),
+  }
+  const visibleTasks = filteredTasks[filter]
+  const selectedTask = tasks.find((task) => task._id === selectedId)
 
   useEffect(() => {
     setPageTitle('TJ | My tasks')
@@ -170,9 +187,9 @@ export default function EmployeeTasks() {
     setSelectedId('')
   }
 
-  function selectFilter(completedView) {
-    if (completedView === showCompleted || busy) return
-    setShowCompleted(completedView)
+  function selectFilter(nextFilter) {
+    if (nextFilter === filter || busy) return
+    setFilter(nextFilter)
     setSelectedId('')
   }
 
@@ -205,23 +222,18 @@ export default function EmployeeTasks() {
               role="group"
               aria-label={t('Filter tasks')}
             >
-              <button
-                type="button"
-                aria-pressed={!showCompleted}
-                disabled={busy}
-                onClick={() => selectFilter(false)}
-              >
-                {t('To do')}{' '}
-                <span>{formatNumber(upcoming.length + pastDue.length)}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={showCompleted}
-                disabled={busy}
-                onClick={() => selectFilter(true)}
-              >
-                {t('Completed')} <span>{formatNumber(completed.length)}</span>
-              </button>
+              {Object.entries(taskFilters).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filter === value}
+                  disabled={busy}
+                  onClick={() => selectFilter(value)}
+                >
+                  {t(label)}{' '}
+                  <span>{formatNumber(filteredTasks[value].length)}</span>
+                </button>
+              ))}
             </div>
           )}
           {loading ? (
@@ -324,20 +336,17 @@ export default function EmployeeTasks() {
           ) : (
             <div className="employee-task-message">
               <Icon name="calendar" />
-              <h3>
-                {showCompleted
-                  ? t('No completed jobs yet')
-                  : tasks.length
-                    ? t('You’re caught up')
-                    : t('No tasks assigned yet')}
-              </h3>
-              <p>
-                {showCompleted
-                  ? t('Finished jobs and their reports appear here.')
-                  : t(
-                      'Tasks will appear here when your moderator assigns you a job.',
-                    )}
-              </p>
+              <h3>{emptyTitles[filter]}</h3>
+              {filter === 'completed' && (
+                <p>{t('Finished jobs and their reports appear here.')}</p>
+              )}
+              {filter === 'todo' && !tasks.length && (
+                <p>
+                  {t(
+                    'Tasks will appear here when your moderator assigns you a job.',
+                  )}
+                </p>
+              )}
             </div>
           )}
           <p className="employee-task-timezone">

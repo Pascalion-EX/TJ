@@ -41,6 +41,7 @@ const users = [
 const [admin, moderator, alice, bob, , upperEmployee] = users
 const startAt = '2026-10-27T09:00:00.000Z'
 const endAt = '2026-10-27T10:00:00.000Z'
+const expiresAt = '2026-10-27T16:00:00.000Z'
 let app, schedules, activityEntries, photoRecords, photoBytes
 
 function matchesRoles(user, roles) {
@@ -61,6 +62,7 @@ before(async () => {
 })
 
 beforeEach((t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(startAt) })
   t.mock.method(TrackingSession.collection, 'updateMany', async () => ({
     modifiedCount: 0,
   }))
@@ -125,6 +127,14 @@ beforeEach((t) => {
     },
   }))
   t.mock.method(EmployeeSchedule.collection, 'findOne', async (filter) => {
+    const eventId = filter['events._id']
+    if (eventId) {
+      for (const schedule of schedules.values()) {
+        const event = schedule.events.find(({ _id }) => _id.equals(eventId))
+        if (event) return { ...schedule, events: [{ ...event }] }
+      }
+      return null
+    }
     if (filter.employee) {
       assert.ok(mongoose.isObjectIdOrHexString(filter.employee))
       const schedule = schedules.get(filter.employee.toString())
@@ -135,6 +145,7 @@ beforeEach((t) => {
             (event) =>
               (!match._id || event._id.equals(match._id)) &&
               (!match.status || event.status === match.status) &&
+              (!match.endAt || event.endAt > match.endAt.$gt) &&
               (!match['completionReport.photos.photoId'] ||
                 event.completionReport?.photos.some((photo) =>
                   photo.photoId.equals(
@@ -152,7 +163,9 @@ beforeEach((t) => {
       [...schedules.values()].find((schedule) =>
         schedule.events.some(
           (event) =>
-            event._id.equals(match._id) && event.status === match.status,
+            event._id.equals(match._id) &&
+            event.status === match.status &&
+            (!match.endAt || event.endAt > match.endAt.$gt),
         ),
       ) || null
     )
@@ -162,18 +175,42 @@ beforeEach((t) => {
     'findOneAndUpdate',
     async (filter, update, options) => {
       const schedule = schedules.get(filter.employee.toString())
-      const overlap = filter.events.$not.$elemMatch
-      assert.ok(overlap.startAt.$lt instanceof Date)
-      assert.ok(overlap.endAt.$gt instanceof Date)
-      if (
-        !schedule ||
-        schedule.events.some(
-          (event) =>
-            event.startAt < overlap.startAt.$lt &&
-            event.endAt > overlap.endAt.$gt,
+      if (!schedule) return null
+      const conflicting = filter.events.$not?.$elemMatch
+      if (conflicting) {
+        assert.ok(conflicting.endAt.$gt instanceof Date)
+        if (conflicting.startAt)
+          assert.ok(conflicting.startAt.$lt instanceof Date)
+        if (
+          schedule.events.some(
+            (event) =>
+              (!conflicting._id || !event._id.equals(conflicting._id.$ne)) &&
+              (!conflicting.status || event.status === conflicting.status) &&
+              (!conflicting.startAt ||
+                event.startAt < conflicting.startAt.$lt) &&
+              event.endAt > conflicting.endAt.$gt,
+          )
         )
-      )
-        return null
+          return null
+      }
+
+      const match = filter.events.$elemMatch
+      if (match) {
+        assert.ok(options.arrayFilters[0]['job._id'].equals(match._id))
+        assert.ok(options.projection.events.$elemMatch._id.equals(match._id))
+        assert.equal(options.returnDocument, 'after')
+        const event = schedule.events.find(
+          (item) =>
+            item._id.equals(match._id) &&
+            +item.endAt === +match.endAt &&
+            (item.status ?? null) === match.status &&
+            (item.version ?? null) === match.version,
+        )
+        if (!event) return null
+        for (const [path, value] of Object.entries(update.$set))
+          if (path.startsWith('events.')) event[path.split('.').at(-1)] = value
+        return { events: [{ ...event }] }
+      }
 
       const [source, newEvents] = update[0].$set.events.$concatArrays
       assert.deepEqual(source, { $ifNull: ['$events', []] })
@@ -232,18 +269,20 @@ beforeEach((t) => {
           (event) =>
             event._id.equals(match._id) &&
             matches(event.status, match.status) &&
-            matches(event.version, match.version),
+            matches(event.version, match.version) &&
+            event.endAt > match.endAt.$gt,
         )
+        const active = filter.$nor?.[0].events.$elemMatch
         if (
           !event ||
-          (filter.$nor &&
-            schedule.events.some((event) => event.status === 'in_progress'))
+          (active &&
+            schedule.events.some(
+              (event) =>
+                event.status === active.status &&
+                event.endAt > active.endAt.$gt,
+            ))
         )
           return { acknowledged: true, matchedCount: 0, modifiedCount: 0 }
-        if (filter.$nor)
-          assert.deepEqual(filter.$nor, [
-            { events: { $elemMatch: { status: 'in_progress' } } },
-          ])
         for (const [path, value] of Object.entries(update.$set))
           event[path.split('.').at(-1)] = value
         event.version = (event.version || 0) + 1
@@ -276,10 +315,12 @@ beforeEach((t) => {
         return { acknowledged: true, matchedCount: 1, modifiedCount: 1 }
       }
       const match = filter.events.$elemMatch
+      const [{ status }, { endAt }] = match.$or
       const schedule = [...schedules.values()].find((schedule) =>
         schedule.events.some(
           (event) =>
-            event._id.equals(match._id) && event.status !== match.status.$ne,
+            event._id.equals(match._id) &&
+            (event.status !== status.$ne || event.endAt <= endAt.$lte),
         ),
       )
       if (!schedule)
@@ -329,6 +370,20 @@ function employeeTasks(user = alice) {
   return request(app)
     .get('/api/employee/tasks')
     .set('Cookie', sessionCookie(user))
+}
+
+function editEndTime(id, body, user = moderator) {
+  return request(app)
+    .patch(`/api/mod/events/${id}`)
+    .set('Cookie', sessionCookie(user))
+    .send(body)
+}
+
+function editStatus(id, body, user = admin) {
+  return request(app)
+    .patch(`/api/mod/events/${id}/status`)
+    .set('Cookie', sessionCookie(user))
+    .send(body)
 }
 
 test('a granted role can start its own assignment and close it after permissions are revoked', async (t) => {
@@ -462,6 +517,198 @@ test('upperEmployees retain moderator permission to cancel scheduled tasks', asy
     .set('Cookie', sessionCookie(upperEmployee))
     .expect(204)
   assert.equal(schedules.get(String(alice._id)).events.length, 0)
+})
+
+test('moderators and directors can update only a job end time and recalculate expiry', async () => {
+  const { event } = (await eventRequest({ baseCost: 500 }).expect(201)).body
+  const body = { endAt: '2026-10-27T14:15:00+03:00' }
+  await request(app)
+    .patch(`/api/mod/events/${event._id}`)
+    .send(body)
+    .expect(401)
+  for (const user of [alice, upperEmployee])
+    await editEndTime(event._id, body, user)
+      .set('X-User-Role', 'Moderator')
+      .expect(403)
+
+  const extended = (await editEndTime(event._id, body).expect(200)).body.event
+  assert.equal(extended.endAt, '2026-10-27T11:15:00.000Z')
+  assert.equal(extended.expiresAt, '2026-10-27T17:15:00.000Z')
+  assert.equal(extended.startAt, event.startAt)
+  assert.deepEqual(extended.employee, event.employee)
+  assert.deepEqual(extended.payment, event.payment)
+  assert.equal(extended.status, 'waiting')
+
+  const shorter = { endAt: '2026-10-27T09:30:00.000Z' }
+  const edited = (await editEndTime(event._id, shorter, admin).expect(200)).body
+    .event
+  assert.equal(edited.endAt, shorter.endAt)
+  assert.equal(edited.expiresAt, '2026-10-27T15:30:00.000Z')
+  const { tasks } = (await employeeTasks().expect(200)).body
+  assert.equal(tasks[0].endAt, edited.endAt)
+  assert.equal(tasks[0].expiresAt, edited.expiresAt)
+  const { busy } = (await availability(shorter.endAt, endAt).expect(200)).body
+  assert.equal(busy.length, 0)
+  const changes = activityEntries.filter(
+    ({ action }) => action === 'event.updated',
+  )
+  assert.deepEqual(
+    changes.map(({ actorRole }) => actorRole),
+    ['Moderator', 'Director'],
+  )
+  assert.ok(changes.every(({ subjectId }) => subjectId === event._id))
+})
+
+test('resizing a job requires a valid end after its start and keeps adjacent bookings available', async () => {
+  const { event } = (await eventRequest().expect(201)).body
+  const nextStart = '2026-10-27T11:00:00Z'
+  await eventRequest({
+    startAt: nextStart,
+    endAt: '2026-10-27T12:00:00Z',
+  }).expect(201)
+  for (const body of [
+    {},
+    { endAt, startAt },
+    { endAt: startAt },
+    { endAt: '2026-10-27T10:30' },
+  ])
+    await editEndTime(event._id, body).expect(400)
+  await editEndTime('invalid', { endAt }).expect(400)
+  await editEndTime(String(new mongoose.Types.ObjectId()), { endAt }).expect(
+    404,
+  )
+  await editEndTime(event._id, { endAt: '2026-10-27T11:30:00Z' }).expect(409)
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].endAt.toISOString(),
+    endAt,
+  )
+  await editEndTime(event._id, { endAt: nextStart }).expect(200)
+})
+
+test('simultaneous booking and end time changes cannot overlap an employee’s jobs', async () => {
+  const { event } = (await eventRequest().expect(201)).body
+  const sharedEnd = '2026-10-27T11:00:00Z'
+  const [edited, booked] = await Promise.all([
+    editEndTime(event._id, { endAt: sharedEnd }),
+    eventRequest({ startAt: '2026-10-27T10:30:00Z', endAt: sharedEnd }),
+  ])
+  if (edited.status === 200) assert.equal(booked.status, 409)
+  else {
+    assert.equal(edited.status, 409)
+    assert.equal(booked.status, 201)
+  }
+})
+
+test('only directors can set a job status directly', async (t) => {
+  const { event } = (await eventRequest({ type: 'Fixing' }).expect(201)).body
+  const start = { status: 'in_progress' }
+  await request(app)
+    .patch(`/api/mod/events/${event._id}/status`)
+    .send(start)
+    .expect(401)
+  for (const user of [moderator, upperEmployee, alice])
+    await editStatus(event._id, start, user)
+      .set('X-User-Role', 'Director')
+      .expect(403)
+  for (const body of [
+    {},
+    { status: 'cancelled' },
+    { status: '__proto__' },
+    { ...start, endAt },
+  ])
+    await editStatus(event._id, body).expect(400)
+  await editStatus('invalid', start).expect(400)
+  await editStatus(String(new mongoose.Types.ObjectId()), start).expect(404)
+
+  const started = (await editStatus(event._id, start).expect(200)).body.event
+  assert.equal(started.status, 'in_progress')
+  assert.equal(started.startedAt, startAt)
+  assert.equal(started.version, 1)
+  const active = await request(app)
+    .get('/api/employee/tasks/active')
+    .set('Cookie', sessionCookie(alice))
+    .expect(200)
+  assert.equal(active.body.tasks[0]._id, event._id)
+  await jobAction(event._id, 'finish', started.version).expect(400)
+
+  t.mock.timers.setTime(Date.parse(startAt) + 60000)
+  const completed = (
+    await editStatus(event._id, { status: 'completed' }).expect(200)
+  ).body.event
+  assert.equal(completed.status, 'completed')
+  assert.equal(completed.finishedAt, new Date().toISOString())
+  assert.equal(completed.completionReport, null)
+  assert.equal(completed.version, 2)
+  const retried = (
+    await editStatus(event._id, { status: 'completed' }).expect(200)
+  ).body.event
+  assert.deepEqual(retried, completed)
+  const changes = activityEntries.filter(
+    ({ action }) => action === 'task.updated',
+  )
+  assert.equal(changes.length, 3)
+  assert.ok(
+    changes.every(
+      ({ actorRole, subjectId }) =>
+        actorRole === 'Director' && subjectId === event._id,
+    ),
+  )
+  assert.deepEqual(
+    TrackingSession.collection.updateMany.mock.calls.at(-1).arguments[0]
+      .jobVersion,
+    { $lt: 2 },
+  )
+})
+
+test('director status changes and employee starts share the single-active-job limit', async () => {
+  const first = (await eventRequest().expect(201)).body.event
+  const second = (
+    await eventRequest({
+      startAt: endAt,
+      endAt: '2026-10-27T11:00:00Z',
+    }).expect(201)
+  ).body.event
+  const results = await Promise.all([
+    editStatus(first._id, { status: 'in_progress' }),
+    jobAction(second._id, 'start'),
+  ])
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409])
+  assert.equal(
+    schedules
+      .get(String(alice._id))
+      .events.filter(({ status }) => status === 'in_progress').length,
+    1,
+  )
+})
+
+test('directors can expire jobs early and must extend the deadline before reopening overdue work', async (t) => {
+  const { event } = (await eventRequest().expect(201)).body
+  const expired = (
+    await editStatus(event._id, { status: 'expired' }).expect(200)
+  ).body.event
+  assert.equal(expired.status, 'expired')
+  assert.equal(expired.expiresAt, expiresAt)
+  assert.equal(expired.statusChangedAt, startAt)
+  await jobAction(event._id, 'start', expired.version).expect(409)
+
+  const extended = (
+    await editEndTime(event._id, { endAt: '2026-10-27T11:00:00Z' }).expect(200)
+  ).body.event
+  assert.equal(extended.status, 'expired')
+  const reopened = (
+    await editStatus(event._id, { status: 'waiting' }).expect(200)
+  ).body.event
+  assert.equal(reopened.status, 'waiting')
+  t.mock.timers.setTime(Date.parse(extended.expiresAt))
+  for (const status of ['waiting', 'in_progress']) {
+    const { body } = await editStatus(event._id, { status }).expect(409)
+    assert.match(body.message, /Extend the job end time/)
+  }
+  const { event: completed } = (
+    await editStatus(event._id, { status: 'completed' }).expect(200)
+  ).body
+  assert.equal(completed.status, 'completed')
+  assert.equal(completed.version, reopened.version + 2)
 })
 
 test('a job stores its type, address, employee, times, notes, and author', async () => {
@@ -995,6 +1242,7 @@ test('employees receive only their own assigned tasks with full job details in s
   assert.equal(earlier.address, '10 El Tahrir Street, Cairo')
   assert.equal(earlier.startAt, startAt)
   assert.equal(earlier.endAt, endAt)
+  assert.equal(earlier.expiresAt, expiresAt)
   assert.equal(earlier.assignedBy, moderator.publicName)
   assert.equal(earlier.employee.publicName, 'Alice')
   assert.equal(earlier.employee._id, alice._id.toString())
@@ -1010,6 +1258,7 @@ test('employees receive only their own assigned tasks with full job details in s
       'customerConfirmation',
       'employee',
       'endAt',
+      'expiresAt',
       'finishedAt',
       'lastAction',
       'notes',
@@ -1150,6 +1399,103 @@ test('starting a waiting job persists its state and exposes it to both portals',
   assert.ok(activity.actorId.equals(alice._id))
   assert.equal(activity.subjectId, created._id)
   assert.equal(activity.subjectName, created.title)
+})
+
+test('an active job expires at the deadline and releases the single-job lock', async (t) => {
+  const { event } = (await eventRequest().expect(201)).body
+  assert.equal(event.expiresAt, expiresAt)
+  const next = (
+    await eventRequest({
+      startAt: endAt,
+      endAt: '2026-10-27T11:00:00Z',
+    }).expect(201)
+  ).body.event
+  t.mock.timers.setTime(Date.parse(expiresAt) - 1)
+  await jobAction(event._id, 'start').expect(200)
+  await jobAction(next._id, 'start').expect(409)
+
+  t.mock.timers.setTime(Date.parse(expiresAt))
+  const active = await request(app)
+    .get('/api/employee/tasks/active')
+    .set('Cookie', sessionCookie(alice))
+    .expect(200)
+  assert.deepEqual(active.body.tasks, [])
+  for (const action of ['finish', 'stop', 'cancel']) {
+    const response = await jobAction(event._id, action, 1).expect(409)
+    assert.equal(response.body.message, 'This job has expired.')
+  }
+  const { tasks } = (await jobAction(next._id, 'start').expect(200)).body
+  assert.equal(tasks[0].status, 'expired')
+  assert.equal(tasks[0].statusChangedAt, expiresAt)
+  assert.equal(tasks[0].version, 2)
+  assert.equal(tasks[0].finishedAt, null)
+  assert.equal(tasks[1].status, 'in_progress')
+
+  await request(app)
+    .delete(`/api/mod/events/${event._id}`)
+    .set('Cookie', sessionCookie(moderator))
+    .expect(204)
+  const [trackingFilter] =
+    TrackingSession.collection.updateMany.mock.calls.at(-1).arguments
+  assert.equal(String(trackingFilter.jobId), event._id)
+  assert.equal(trackingFilter.active, true)
+})
+
+test('an overdue legacy waiting job cannot start and appears expired in both portals', async (t) => {
+  const { event } = (await eventRequest().expect(201)).body
+  const stored = schedules.get(String(alice._id)).events[0]
+  delete stored.status
+  delete stored.version
+
+  t.mock.timers.setTime(Date.parse(expiresAt))
+  const response = await jobAction(event._id, 'start').expect(409)
+  assert.equal(response.body.message, 'This job has expired.')
+  const { tasks } = (await employeeTasks().expect(200)).body
+  assert.equal(tasks[0].status, 'expired')
+  assert.equal(tasks[0].expiresAt, expiresAt)
+  assert.equal(tasks[0].version, 1)
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.equal(calendar.body.events[0].status, 'expired')
+  assert.equal(calendar.body.events[0].expiresAt, expiresAt)
+  const { busy } = (await availability().expect(200)).body
+  assert.equal(busy[0].events[0].status, 'expired')
+  assert.equal(busy[0].events[0].expiresAt, expiresAt)
+})
+
+test('end time changes move the active deadline and revive expired work as waiting', async (t) => {
+  const { event } = (await eventRequest().expect(201)).body
+  await jobAction(event._id, 'start').expect(200)
+  t.mock.timers.setTime(Date.parse(expiresAt) - 1)
+
+  const longerEnd = '2026-10-27T11:00:00Z'
+  const extended = (
+    await editEndTime(event._id, { endAt: longerEnd }).expect(200)
+  ).body.event
+  assert.equal(extended.status, 'in_progress')
+  assert.equal(extended.version, 1)
+  t.mock.timers.setTime(Date.parse(expiresAt))
+  const shorter = (await editEndTime(event._id, { endAt }).expect(200)).body
+    .event
+  assert.equal(shorter.status, 'expired')
+  assert.equal(shorter.expiresAt, expiresAt)
+  await jobAction(event._id, 'finish', 1).expect(409)
+
+  const revived = (
+    await editEndTime(event._id, { endAt: longerEnd }).expect(200)
+  ).body.event
+  assert.equal(revived.status, 'waiting')
+  assert.equal(revived.startedAt, null)
+  assert.equal(revived.version, 3)
+  assert.equal(
+    TrackingSession.collection.updateMany.mock.calls.at(-1).arguments[0]
+      .jobVersion,
+    1,
+  )
+  await jobAction(event._id, 'start', revived.version).expect(200)
 })
 
 function fixingReport() {
@@ -1567,7 +1913,7 @@ test('Fixing jobs cannot finish without a valid report, including direct JSON re
   )
 })
 
-test('finishing a Fixing job saves all report details and exposes them in both portals', async () => {
+test('finishing a Fixing job saves all report details and exposes them in both portals after the deadline', async (t) => {
   const task = await activeFixing()
   const { body } = await request(app)
     .post(`/api/employee/tasks/${task._id}/action`)
@@ -1587,7 +1933,9 @@ test('finishing a Fixing job saves all report details and exposes them in both p
   assert.equal(finished.completionReport.amountPaid, 250)
   assert.ok(finished.completionReport.submittedAt)
   assert.deepEqual(finished.completionReport.photos, [])
+  t.mock.timers.setTime(Date.parse(expiresAt))
   const restored = await employeeTasks().expect(200)
+  assert.equal(restored.body.tasks[0].status, 'completed')
   assert.deepEqual(
     restored.body.tasks[0].completionReport,
     finished.completionReport,
@@ -1725,6 +2073,25 @@ test('a concurrent work change cleans up staged photos without attaching the rep
   )
 })
 
+test('a report upload that reaches the expiry deadline leaves no staged photos', async (t) => {
+  const task = await activeFixing()
+  t.mock.timers.setTime(Date.parse(expiresAt) - 1)
+  t.mock.method(TaskPhoto.collection, 'insertOne', async (document) => {
+    photoRecords.set(String(document._id), document)
+    t.mock.timers.setTime(Date.parse(expiresAt))
+    return { acknowledged: true, insertedId: document._id }
+  })
+  const response = await finishFixing(task)
+    .attach('beforePhotos', photoBytes, 'photo.png')
+    .expect(409)
+  assert.equal(response.body.message, 'This job has expired.')
+  assert.equal(photoRecords.size, 0)
+  assert.equal(
+    schedules.get(String(alice._id)).events[0].completionReport,
+    null,
+  )
+})
+
 test('other task types reject Fixing reports and malformed multipart fields are rejected', async () => {
   const task = (
     await eventRequest({
@@ -1795,6 +2162,44 @@ const pendingConfirmation = {
   rating: null,
   priceFairness: null,
 }
+
+test('changing a completed job to waiting keeps its report, photos, and customer confirmation', async () => {
+  const task = await activeFixing()
+  const finished = await finishFixing(task)
+    .attach('afterPhotos', photoBytes, 'photo.png')
+    .expect(200)
+  const { token } = await customerLink(task)
+  const path = `/api/customer-reviews/${task._id}`
+  const confirmed = await request(app)
+    .post(`${path}/confirm`)
+    .set('Authorization', `Bearer ${token}`)
+    .send(customerAnswers())
+    .expect(200)
+
+  const { event } = (
+    await editStatus(task._id, { status: 'waiting' }).expect(200)
+  ).body
+  assert.equal(event.status, 'waiting')
+  assert.equal(event.startedAt, null)
+  assert.equal(event.finishedAt, null)
+  assert.deepEqual(
+    event.completionReport,
+    finished.body.tasks[0].completionReport,
+  )
+  assert.deepEqual(event.customerConfirmation, confirmed.body.confirmation)
+  assert.equal(photoRecords.size, 1)
+  await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${token}`)
+    .expect(404)
+
+  await editStatus(task._id, { status: 'completed' }).expect(200)
+  const restored = await request(app)
+    .get(path)
+    .set('Authorization', `Bearer ${token}`)
+    .expect(200)
+  assert.deepEqual(restored.body.confirmation, confirmed.body.confirmation)
+})
 
 test('completed Fixing reports get private, durable customer links scoped to their owner', async () => {
   const task = await activeFixing()

@@ -46,7 +46,13 @@ if ((nodeEnv === 'production' || cookieSameSite === 'none') && !cookieSecure) {
 export const env = {
   nodeEnv,
   port,
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  clientOrigins: [
+    process.env.CLIENT_ORIGIN?.trim() || 'http://localhost:5173',
+    ...(process.env.CLIENT_ORIGINS || '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  ],
   mongodbUri: process.env.MONGODB_URI || '',
   jwtSecret,
   jwtTtlSeconds,

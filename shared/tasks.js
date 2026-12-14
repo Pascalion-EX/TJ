@@ -51,6 +51,7 @@ export const TASK_STATUS_LABELS = Object.freeze({
   waiting: 'Waiting',
   in_progress: 'In progress',
   completed: 'Completed',
+  expired: 'Expired',
 })
 
 export const TASK_ACTIONS = Object.freeze(['start', 'finish', 'stop', 'cancel'])

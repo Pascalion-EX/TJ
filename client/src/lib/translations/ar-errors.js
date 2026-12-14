@@ -90,6 +90,8 @@ export default {
     'أرسل إجراءً صالحًا والإصدار الحالي للمهمة.',
   'Provide a valid completion report.': 'يرجى إدخال تقرير إتمام صالح.',
   'Provide a valid date and time.': 'يرجى إدخال تاريخ ووقت صالحين.',
+  'Provide only the job end time.': 'أدخل وقت نهاية المهمة فقط.',
+  'Provide a valid job status.': 'اختر حالة صالحة للمهمة.',
   'Provide a valid username and password.':
     'يرجى إدخال اسم مستخدم وكلمة مرور صالحين.',
   'Provide an ISO date and time with a timezone.':
@@ -133,6 +135,13 @@ export default {
   'This customer review link is unavailable.': 'رابط مراجعة العميل غير متاح.',
   'This employee already has a job during that time. Choose an available employee or change the time.':
     'لدى هذا الموظف مهمة خلال هذا الوقت. اختر موظفًا متاحًا أو غيّر الموعد.',
+  'This job has expired.': 'انتهت صلاحية هذه المهمة.',
+  'Extend the job end time to give it a future expiry before setting it to Waiting or In progress.':
+    'مدّد وقت نهاية المهمة ليصبح موعد انتهاء صلاحيتها مستقبليًا قبل تغيير حالتها إلى في الانتظار أو قيد التنفيذ.',
+  'This employee already has a job in progress.':
+    'لدى هذا الموظف بالفعل مهمة قيد التنفيذ.',
+  'This job changed while you were editing it. Refresh the calendar and try again.':
+    'تغيّرت هذه المهمة أثناء تعديلها. حدّث التقويم وحاول مجددًا.',
   'This job is in progress. The employee must finish, stop, or cancel it before it can be removed.':
     'هذه المهمة قيد التنفيذ. يجب على الموظف إنهاؤها أو إيقافها أو إلغاؤها قبل حذفها.',
   'This job is no longer the active work session. Refresh your tasks.':

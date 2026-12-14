@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import EmployeeSchedule from '../models/employee-schedule.model.js'
 import User from '../models/user.model.js'
 import { assignableRoleFilter } from './role-permission.service.js'
+import { jobEndCutoff, jobExpiresAt } from './job-expiry.service.js'
 import {
   EmployeeLocation,
   LocationPoint,
@@ -68,6 +69,7 @@ async function activeJob(employeeId, jobId, version) {
       $elemMatch: {
         _id: jobId,
         status: 'in_progress',
+        endAt: { $gt: jobEndCutoff() },
         ...(version === undefined ? {} : { version }),
       },
     },
@@ -85,7 +87,7 @@ export async function currentSession(user) {
     session &&
     !(await activeJob(user._id, session.jobId, session.jobVersion))
   ) {
-    await endJobTracking(user._id, session.jobId)
+    await endJobTracking(session.jobId, user._id, session.jobVersion)
     return null
   }
   return sessionDetails(session)
@@ -101,8 +103,14 @@ export async function startSession(user, body) {
   )
   if (!job)
     throw fail(409, 'Start this assigned job before sharing its location.')
-  await expireSessions(user._id)
+  await currentSession(user)
   const now = new Date()
+  const validUntil = new Date(
+    Math.min(
+      now.getTime() + TRACKING_MAX_SESSION_MS,
+      jobExpiresAt(job.endAt).getTime(),
+    ),
+  )
   let session
   try {
     session = await TrackingSession.create({
@@ -113,7 +121,7 @@ export async function startSession(user, body) {
       jobTitle: job.title,
       active: true,
       startedAt: now,
-      validUntil: new Date(now.getTime() + TRACKING_MAX_SESSION_MS),
+      validUntil,
       expiresAt: new Date(now.getTime() + retentionMs),
     })
   } catch (error) {
@@ -130,7 +138,7 @@ export async function startSession(user, body) {
   }
   // An employee may end the job from another tab while consent is being saved.
   if (!(await activeJob(user._id, body.jobId, job.version))) {
-    await endJobTracking(user._id, body.jobId)
+    await endJobTracking(body.jobId, user._id, job.version)
     throw fail(409, 'This job has ended. Tracking was stopped.')
   }
   return sessionDetails(session)
@@ -190,7 +198,7 @@ export async function saveLocation(user, body) {
   if (!session)
     throw fail(409, 'Tracking session ended. Start location sharing again.')
   if (!(await activeJob(user._id, session.jobId, session.jobVersion))) {
-    await endJobTracking(user._id, session.jobId)
+    await endJobTracking(session.jobId, user._id, session.jobVersion)
     throw fail(409, 'This job has ended. Tracking was stopped.')
   }
   if (point.recordedAt < session.startedAt)
@@ -263,11 +271,17 @@ export async function stopSession(user, body) {
   if (!result) throw fail(404, 'Tracking session not found.')
   return sessionDetails(result)
 }
-export async function endJobTracking(employeeId, jobId) {
-  await TrackingSession.updateMany(
-    { employee: employeeId, jobId, active: true },
+export async function endJobTracking(jobId, employeeId, jobVersion) {
+  const { modifiedCount } = await TrackingSession.updateMany(
+    {
+      jobId,
+      active: true,
+      ...(employeeId && { employee: employeeId }),
+      ...(jobVersion !== undefined && { jobVersion }),
+    },
     { $set: { active: false, endedAt: new Date(), endReason: 'job_ended' } },
   )
+  return modifiedCount
 }
 export async function liveLocations() {
   const now = new Date()

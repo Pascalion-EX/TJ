@@ -52,6 +52,14 @@ export default function TaskInfo({ task }) {
             <time dateTime={task.endAt}>{timeLabel(task.endAt)}</time>
           </dd>
         </div>
+        {task.expiresAt && (
+          <div>
+            <dt>{t('Expiry date · Cairo time')}</dt>
+            <dd>
+              <time dateTime={task.expiresAt}>{timeLabel(task.expiresAt)}</time>
+            </dd>
+          </div>
+        )}
         <div className="employee-task-info-wide">
           <dt>{t('Address')}</dt>
           <dd className="employee-task-address">

@@ -26,7 +26,7 @@ app.disable('x-powered-by')
 app.use(helmet())
 app.use(
   cors({
-    origin: env.clientOrigin,
+    origin: env.clientOrigins,
     credentials: true,
     exposedHeaders: ['ETag', 'Content-Range', 'Accept-Ranges'],
   }),

@@ -7,6 +7,8 @@ import {
   listCalendarEvents,
   listEmployeeTasks,
   performTaskAction,
+  updateCalendarEventEnd,
+  updateCalendarEventStatus,
   validateRange,
 } from '../services/calendar.service.js'
 import {
@@ -36,6 +38,10 @@ export async function getActiveTasks(req, res) {
   res.json({ tasks: await listActiveTasks(req.user) })
 }
 
+function notifyTracking(app) {
+  app.get('trackingIO')?.to('tracking-supervisors').emit('tracking:changed')
+}
+
 export async function updateAssignedTask(req, res) {
   if (req.body?.action === 'start' && !canStartJobs(req.permissions))
     return permissionDenied(res)
@@ -50,11 +56,8 @@ export async function updateAssignedTask(req, res) {
     seeAssignedJobs,
   )
   if (req.body.action !== 'start') {
-    await endJobTracking(req.user._id, req.params.id)
-    req.app
-      .get('trackingIO')
-      ?.to('tracking-supervisors')
-      .emit('tracking:changed')
+    await endJobTracking(req.params.id, req.user._id, req.body.version)
+    notifyTracking(req.app)
   }
   res.locals.activityAction = {
     start: 'task.started',
@@ -85,8 +88,23 @@ export async function createEvent(req, res) {
   res.status(201).json({ event })
 }
 
+export async function updateEventEnd(req, res) {
+  const event = await updateCalendarEventEnd(req.params.id, req.body)
+  res.locals.activitySubject = { id: event._id.toString(), name: event.title }
+  notifyTracking(req.app)
+  res.json({ event })
+}
+
+export async function updateEventStatus(req, res) {
+  const event = await updateCalendarEventStatus(req.params.id, req.body)
+  res.locals.activitySubject = { id: event._id.toString(), name: event.title }
+  notifyTracking(req.app)
+  res.json({ event })
+}
+
 export async function deleteEvent(req, res) {
   if (!(await deleteCalendarEvent(req.params.id)))
     return res.status(404).json({ message: 'Event not found.' })
+  if (await endJobTracking(req.params.id)) notifyTracking(req.app)
   res.status(204).end()
 }

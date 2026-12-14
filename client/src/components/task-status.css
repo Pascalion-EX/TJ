@@ -21,3 +21,7 @@
   color: #32683a;
   background: #e6f4e6;
 }
+.task-status.task-status-expired {
+  color: #873d34;
+  background: #fbe9e6;
+}

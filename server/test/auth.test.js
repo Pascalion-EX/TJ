@@ -15,6 +15,8 @@ import {
 
 configureTestAuth()
 
+const tunnelOrigin = 'https://tj-dev.trycloudflare.com'
+process.env.CLIENT_ORIGINS = tunnelOrigin
 const password = 'auth-test-password'
 let app, passwordHash, records, admin, employee
 
@@ -187,9 +189,12 @@ test('unsafe cross-origin requests are blocked and configured-origin credentiale
   ]) {
     await request(app)
       .post(path)
-      .set('Origin', 'https://untrusted.example')
+      .set('Origin', 'https://other-tunnel.trycloudflare.com')
       .set('Cookie', sessionCookie(admin))
       .send({ username: 'admin', password })
+      .expect((response) => {
+        assert.equal(response.headers['access-control-allow-origin'], undefined)
+      })
       .expect(403)
   }
   await request(app)
@@ -197,16 +202,22 @@ test('unsafe cross-origin requests are blocked and configured-origin credentiale
     .set('Sec-Fetch-Site', 'cross-site')
     .set('Cookie', sessionCookie(admin))
     .expect(403)
-  const response = await request(app)
-    .post('/api/auth/login')
-    .set('Origin', 'http://localhost:5173')
-    .send({ username: 'admin', password })
-    .expect(200)
-  assert.equal(
-    response.headers['access-control-allow-origin'],
-    'http://localhost:5173',
-  )
-  assert.equal(response.headers['access-control-allow-credentials'], 'true')
+  for (const origin of ['http://localhost:5173', tunnelOrigin]) {
+    await request(app)
+      .post('/api/auth/login')
+      .set('Origin', origin)
+      .send({ username: 'admin', password })
+      .expect('Access-Control-Allow-Origin', origin)
+      .expect('Access-Control-Allow-Credentials', 'true')
+      .expect(200)
+  }
+  await request(app)
+    .options('/api/auth/login')
+    .set('Origin', tunnelOrigin)
+    .set('Access-Control-Request-Method', 'POST')
+    .expect('Access-Control-Allow-Origin', tunnelOrigin)
+    .expect('Access-Control-Allow-Credentials', 'true')
+    .expect(204)
 })
 
 test('changing your password rotates the cookie and invalidates previous JWTs', async () => {

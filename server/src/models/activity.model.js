@@ -18,6 +18,7 @@ export const ACTIVITY_ACTIONS = {
   'task.cancelled': 'Cancelled work on a job',
   'availability.checked': 'Checked employee availability',
   'event.created': 'Created an event',
+  'event.updated': 'Edited a job end time',
   'event.cancelled': 'Cancelled an event',
   'tracking.started': 'Started location sharing',
   'tracking.stopped': 'Stopped location sharing',

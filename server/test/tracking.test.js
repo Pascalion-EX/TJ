@@ -36,6 +36,7 @@ const job = {
   title: 'Install at Cairo office',
   status: 'in_progress',
   version: 1,
+  endAt: new Date(Date.now() + 86400000),
 }
 let app, sessions, points, cache, jobs, mapsDir
 function equal(a, b) {
@@ -361,6 +362,32 @@ test('an ended or restarted job cannot reuse its previous tracking session', asy
   assert.equal((await post('location', employee, fix(session))).status, 409)
   assert.equal(sessions[0].active, false)
   assert.equal(sessions[0].endReason, 'job_ended')
+})
+test('the job deadline limits tracking and rejects fixes from older sessions', async (t) => {
+  const now = Date.now()
+  const deadline = new Date(now + 1000)
+  t.mock.timers.enable({ apis: ['Date'], now })
+  jobs[0].events[0].endAt = new Date(deadline.getTime() - 6 * 60 * 60 * 1000)
+  const session = await start()
+  assert.equal(session.validUntil, deadline.toISOString())
+
+  t.mock.timers.setTime(deadline.getTime())
+  const { employees } = (await get('live').expect(200)).body
+  assert.equal(
+    employees.find(({ employeeId }) => employeeId === String(employee._id))
+      .session,
+    null,
+  )
+  await post('start', employee, {
+    jobId: String(job._id),
+    consent: true,
+  }).expect(409)
+
+  // Older sessions could have a tracking limit later than the job's deadline.
+  sessions[0].validUntil = new Date(deadline.getTime() + 60000)
+  await post('location', employee, fix(session)).expect(409)
+  assert.equal(sessions[0].active, false)
+  assert.equal(points.length, 0)
 })
 test('sessions expire after twelve hours and data beyond retention is inaccessible', async () => {
   const session = await start()

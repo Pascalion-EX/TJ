@@ -1,17 +1,7 @@
-
 import { env } from '../config/env.js'
 
-const trustedOrigins = new Set([
-  env.clientOrigin,
-  ...(process.env.CLIENT_ORIGINS || '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean),
-])
-
 export function isTrustedOrigin(origin) {
-  if (!origin) return false
-  return trustedOrigins.has(origin)
+  return env.clientOrigins.includes(origin)
 }
 
 export function requireTrustedOrigin(req, res, next) {

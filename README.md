@@ -33,6 +33,23 @@ between tabs. Switching languages keeps entered form values; saved names,
 addresses, model numbers, and API field values retain their original content.
 Calendar inputs and stored timestamps continue to use the existing Cairo/UTC rules.
 
+### Cloudflare Quick Tunnel
+
+Run `cloudflared tunnel --url http://localhost:5173` in a separate terminal.
+Copy the HTTPS URL it prints into `server/.env`, keeping the localhost origin
+for local development.
+
+```dotenv
+CLIENT_ORIGIN=http://localhost:5173
+CLIENT_ORIGINS=https://your-tunnel.trycloudflare.com
+```
+
+Use the exact HTTPS origin with no trailing slash. Keep `VITE_API_URL=/api` in
+`client/.env` so Vite proxies API and tracking traffic. Restart `npm run dev`
+after updating the server environment, then open the tunnel URL in your browser.
+Each new Quick Tunnel gets a new hostname, so update `CLIENT_ORIGINS` when you
+recreate the tunnel. Separate additional browser origins with commas.
+
 ## MongoDB
 
 Set `MONGODB_URI` in `server/.env` to your local MongoDB or MongoDB Atlas connection string. The example uses `mongodb://127.0.0.1:27017/tj`.
@@ -122,7 +139,7 @@ Authentication endpoints:
 
 The API signs JWTs with `JWT_SECRET`, verifies HS256 signatures, expiry, issuer, and audience, and stores the token in the host-only `tj_session` HttpOnly cookie. Tokens are never returned in JSON or stored in browser storage; the frontend retains only the user profile. Cookies default to seven days (`JWT_TTL_SECONDS=604800`) and `SameSite=Lax`, and are always Secure in production. A password change invalidates older tokens; changing your own password also issues a replacement cookie to keep your current browser signed in. Logout clears the browser cookie.
 
-Set `JWT_SECRET` to a private random value of at least 32 bytes; the existing local environment is already configured. Use the same secret across backend instances and restarts. Set `CLIENT_ORIGIN` to the exact frontend origin so credentialed CORS and write-request origin checks match. For a frontend on a different site, set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true` and use HTTPS. The fetch helper includes cookies on API requests automatically. Basic and Bearer authorization headers are not accepted.
+Set `JWT_SECRET` to a private random value of at least 32 bytes; the existing local environment is already configured. Use the same secret across backend instances and restarts. Set `CLIENT_ORIGIN` to the exact frontend origin. Use `CLIENT_ORIGINS` for additional origins that need credentialed CORS, write requests, and tracking WebSocket connections. For a frontend on a different site, set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true` and use HTTPS. The fetch helper includes cookies on API requests automatically. Basic and Bearer authorization headers are not accepted.
 
 To normalize accounts created before the one-role limit, run `npm run users:single-role --workspace server`. It retains the first assigned role from this order: Director, Deputy Director, Moderator, Upper employee, First Employee, Employee, Technical, Technical Helper, User. Accounts with a single legacy Admin role already work as Director.
 
@@ -203,12 +220,18 @@ Task addresses are clickable in the daily agenda, busy jobs, and event details a
 
 The availability panel checks the entire selected interval. It lists employees who already have overlapping jobs, including their job titles and times, alongside employees who are free. Click **Assign** to create an event for a free employee. Event details also list other available employees. Cancelling an event removes it and frees that employee's time.
 
+Moderators and Directors can open a job and choose **Edit end time**. The new end time must follow the scheduled start and fit the assigned employee’s calendar. The job expires six hours after the new end time. Moving a past expiry into the future returns the job to Waiting.
+
+Directors can choose **Edit status** to set a job to Waiting, In progress, Completed, or Expired. Waiting and In progress require a future expiry, and each employee can have one job in progress. Manual completion records the status and completion time. Reopened jobs carry their saved reports, photos, and customer feedback.
+
 Availability means no overlapping calendar job; working hours, leave, and skills are not modeled. Each event has one employee with the `Employess` role. An employee cannot have overlapping events, including when two moderators book concurrently. Back-to-back events are allowed: a job ending at 10:00 does not conflict with one starting at 10:00. All moderators share the same team calendar. Directors and Upper employees can access it; Employees cannot. Upper employees can inspect availability and cancel existing events, but only Directors and Moderators can create assignments.
 
 | Method   | Endpoint                                      | Purpose                                                     |
 | -------- | --------------------------------------------- | ----------------------------------------------------------- |
 | `GET`    | `/api/mod/events?from=...&to=...`             | List jobs overlapping the requested calendar range          |
 | `POST`   | `/api/mod/events`                             | Create an assigned event; conflicting bookings return `409` |
+| `PATCH`  | `/api/mod/events/:id`                         | Update the end time with `{ "endAt": "<ISO timestamp>" }`   |
+| `PATCH`  | `/api/mod/events/:id/status`                  | Director-only status edit using `{ "status": "completed" }` |
 | `DELETE` | `/api/mod/events/:id`                         | Cancel an event                                             |
 | `GET`    | `/api/mod/availability?startAt=...&endAt=...` | Return `{ available, busy }`, including overlapping jobs    |
 
@@ -233,7 +256,7 @@ Employee schedules use a unique employee index and embed job records. The overla
 
 ## Employee tasks
 
-Open `/employee` to see **To do** tasks, with today's and upcoming jobs ahead of older waiting jobs. Switch to **Completed** to find previous jobs and their reports. Select a task to open its details alongside the list or in a full-screen dialog on a phone. All dates and times use `Africa/Cairo`.
+Open `/employee` to see **To do** tasks, with today's and upcoming jobs ahead of older waiting jobs. Switch to **Completed** to find finished jobs and their reports or **Expired** to find jobs that reached their deadline before completion. Select a task to open its details alongside the list or in a full-screen dialog on a phone. The employee and team calendar details show the expiry date in `Africa/Cairo`.
 
 `GET /api/employee/tasks` returns `{ tasks }` from the signed-in employee's own schedule, sorted by start time. The API uses the authenticated account and ignores client-supplied employee IDs. Employees can update the work status of their own jobs; creating, editing, and removing assignments remains restricted to Moderators and Directors. Directors can open the page using the existing portal permissions; the endpoint still returns only assignments for the signed-in account.
 
@@ -241,7 +264,7 @@ Use **Refresh tasks** to retrieve assignments and changes. Both employee tasks a
 
 ### Working on a job
 
-Select a waiting task and press **Start job** to enter the locked work screen. Reloading the page or navigating to another app URL restores this screen until the job is finished or returned to Waiting. Each employee can have only one job in progress, including across multiple tabs or devices.
+Select a waiting task and press **Start job** to enter the locked work screen. Reloading the page or navigating to another app URL restores this screen while the job is in progress. Each employee can have only one job in progress, including across multiple tabs or devices.
 
 | Action                | Required status | Result                                                                                |
 | --------------------- | --------------- | ------------------------------------------------------------------------------------- |
@@ -254,7 +277,7 @@ Completed jobs remain visible for inspection and cannot be started again. Return
 
 `POST /api/employee/tasks/:id/action` accepts `{ "action": "start|finish|stop|cancel", "version": 0 }` using the current task version returned by the API, and returns the employee's updated `{ tasks }`. The server sets work timestamps and increments the version. Conditional updates to the employee's schedule prevent simultaneous active jobs and reject duplicate or stale actions with `409`, including actions from a previous attempt after a job restarts. Unknown or unowned tasks return `404`.
 
-Calendar and employee APIs include `status`, `version`, `startedAt`, `finishedAt`, `statusChangedAt`, and `lastAction`. Status values are `waiting`, `in_progress`, and `completed`. Existing jobs without status/version fields behave as waiting at version zero; they require no migration before entering the workflow. Work start and finish times are separate from the original scheduled times.
+Calendar and employee APIs include `expiresAt`, `status`, `version`, `startedAt`, `finishedAt`, `statusChangedAt`, and `lastAction`. The expiry time is six hours after the scheduled `endAt`. Waiting and in-progress jobs become `expired` at that deadline, and the task action endpoint returns `409` for attempts to work on them. The API enforces the deadline immediately, and the server records the transition in MongoDB at startup and once per minute while connected. Existing jobs without status and version fields start as waiting at version zero. Work start and finish times are separate from the original scheduled times.
 
 ### Fixing completion reports
 
@@ -338,7 +361,7 @@ On phones, the moderator calendar prioritizes the selected day's agenda. Use the
 
 ### GPS tracking and generated maps
 
-Employees can press **Start location sharing** on the active job screen and grant browser location permission. GPS never starts just from opening the site. **Stop sharing** pauses capture immediately and ends the session on the server; a failed stop remains visible for retry. A page reload restores a paused session with a **Resume sharing** button. Finishing, stopping, or cancelling the job also ends its tracking session. Sessions are capped at 12 hours and cannot carry over into a restarted job.
+Employees can press **Start location sharing** on the active job screen and grant browser location permission. GPS never starts just from opening the site. **Stop sharing** pauses capture immediately and ends the session on the server; a failed stop remains visible for retry. A page reload restores a paused session with a **Resume sharing** button. Finishing, stopping, cancelling, or expiring the job also ends its tracking session. A tracking session lasts up to 12 hours for the current work session.
 
 Directors, Moderators, and Upper employees have access to **Live tracking** at `/mod/tracking`. It shows current employees, live/stale/unavailable states, last GPS fix time, accuracy, paths, and selectable past sessions. Live updates use authenticated Socket.IO invalidations followed by freshly authorized HTTP reads; a 15-second polling fallback handles reconnections. Stale means no fresh fix for 90 seconds. The browser cannot guarantee updates while the phone is locked, backgrounded, or closed. The controls explain this limitation and never silently restart capture after a reload.
 

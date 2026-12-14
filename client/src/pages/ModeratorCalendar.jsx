@@ -1,6 +1,6 @@
 import { t, setPageTitle, formatNumber } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { hasRole } from '../../../shared/roles.js'
@@ -14,6 +14,7 @@ import {
   FIXING_MAINTENANCE_TYPES,
   JOB_TITLES,
   MAX_CUSTOM_JOB_DESCRIPTION_LENGTH,
+  TASK_STATUS_LABELS,
   taskTypeOptions,
 } from '../../../shared/tasks.js'
 import {
@@ -477,19 +478,61 @@ function NewEvent({ initial, onClose, onCreated, onSessionError }) {
   )
 }
 
+function EventEditForm({ busy, changed, error, onCancel, onSubmit, children }) {
+  useLanguage()
+
+  return (
+    <form className="event-edit-form" onSubmit={onSubmit}>
+      <div className="calendar-time-fields">{children}</div>
+      {error && (
+        <p className="admin-alert error" role="alert">
+          {t(error)}
+        </p>
+      )}
+      <div className="event-edit-actions">
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t('Cancel')}
+        </button>
+        <button
+          type="submit"
+          className="primary-button"
+          disabled={busy || !changed}
+        >
+          {busy ? t('Saving…') : t('Save changes')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 function EventDetails({
   event,
   onClose,
   onDeleted,
+  onUpdated,
   onSessionError,
   seeAvailability,
   canCancel,
+  canEditEndTime,
+  canEditStatus,
 }) {
   useLanguage()
 
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
+  const [draft, setDraft] = useState(null)
+  const [savedField, setSavedField] = useState('')
+  const editInput = useRef(null)
+  const editButton = useRef(null)
+  const editingStatus = canEditStatus && draft?.field === 'status'
+  const editingEndTime = canEditEndTime && draft?.field === 'endAt'
+  const editing = editingStatus || editingEndTime
   const slot = {
     start: calendarTime(event.startAt).toFormat(INPUT_FORMAT, {
       locale: 'en',
@@ -503,6 +546,64 @@ function EventDetails({
   const availability = useAvailability(slot, 0, onSessionError, {
     enabled: seeAvailability,
   })
+
+  useEffect(() => {
+    if (!editing) return
+    const button = editButton.current
+    editInput.current?.focus()
+    return () => {
+      if (button?.isConnected) button.focus()
+    }
+  }, [editing])
+
+  function closeEditor() {
+    setDraft(null)
+    setError('')
+  }
+
+  function toggleEditor(field, value, button) {
+    if (draft?.field === field) {
+      closeEditor()
+      return
+    }
+    editButton.current = button
+    setConfirm(false)
+    setError('')
+    setSavedField('')
+    setDraft({ field, value })
+  }
+
+  function changeDraft(change) {
+    setDraft({ ...draft, value: change.target.value })
+  }
+
+  async function saveEdit(submission) {
+    submission.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const body = editingStatus
+        ? { status: draft.value }
+        : { endAt: slotRange({ ...slot, end: draft.value }).endAt }
+      const { event: updated } = await api(
+        `/mod/events/${event._id}${editingStatus ? '/status' : ''}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      )
+      onUpdated(updated)
+      setSavedField(draft.field)
+      closeEditor()
+    } catch (error) {
+      onSessionError(error)
+      setError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function cancel() {
     setBusy(true)
     setError('')
@@ -526,7 +627,54 @@ function EventDetails({
         <div>
           <dt>{t('Status')}</dt>
           <dd>
-            <TaskStatus status={event.status} />
+            <div className="event-field-value">
+              <TaskStatus status={event.status} />
+              {canEditStatus && (
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-expanded={editingStatus}
+                  disabled={busy || editingEndTime}
+                  onClick={(click) =>
+                    toggleEditor('status', event.status, click.currentTarget)
+                  }
+                >
+                  {t('Edit status')}
+                </button>
+              )}
+            </div>
+            {editingStatus && (
+              <EventEditForm
+                busy={busy}
+                changed={draft.value !== event.status}
+                error={error}
+                onCancel={closeEditor}
+                onSubmit={saveEdit}
+              >
+                <label>
+                  {t('New status')}
+                  <select
+                    ref={editInput}
+                    value={draft.value}
+                    disabled={busy}
+                    onChange={changeDraft}
+                  >
+                    {Object.entries(TASK_STATUS_LABELS).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {t(label)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+              </EventEditForm>
+            )}
+            {savedField === 'status' && (
+              <p className="admin-alert success" role="status">
+                {t('Job status updated.')}
+              </p>
+            )}
           </dd>
         </div>
         {event.startedAt && (
@@ -593,9 +741,67 @@ function EventDetails({
         <div>
           <dt>{t('Ends · Cairo time')}</dt>
           <dd>
-            {calendarTime(event.endAt).toFormat('cccc, d LLLL yyyy · HH:mm')}
+            <div className="event-field-value">
+              <time dateTime={event.endAt}>
+                {calendarTime(event.endAt).toFormat(
+                  'cccc, d LLLL yyyy · HH:mm',
+                )}
+              </time>
+              {canEditEndTime && (
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-expanded={editingEndTime}
+                  disabled={busy || editingStatus}
+                  onClick={(click) =>
+                    toggleEditor('endAt', slot.end, click.currentTarget)
+                  }
+                >
+                  {t('Edit end time')}
+                </button>
+              )}
+            </div>
+            {editingEndTime && (
+              <EventEditForm
+                busy={busy}
+                changed={draft.value !== slot.end}
+                error={error}
+                onCancel={closeEditor}
+                onSubmit={saveEdit}
+              >
+                <label>
+                  {t('New end time · Cairo time')}
+                  <input
+                    ref={editInput}
+                    type="datetime-local"
+                    dir="ltr"
+                    value={draft.value}
+                    required
+                    disabled={busy}
+                    onChange={changeDraft}
+                  />
+                </label>
+              </EventEditForm>
+            )}
+            {savedField === 'endAt' && (
+              <p className="admin-alert success" role="status">
+                {t('End time updated.')}
+              </p>
+            )}
           </dd>
         </div>
+        {event.expiresAt && (
+          <div>
+            <dt>{t('Expiry date · Cairo time')}</dt>
+            <dd>
+              <time dateTime={event.expiresAt}>
+                {calendarTime(event.expiresAt).toFormat(
+                  'cccc, d LLLL yyyy · HH:mm',
+                )}
+              </time>
+            </dd>
+          </div>
+        )}
         {event.payment && (
           <>
             <div>
@@ -643,7 +849,7 @@ function EventDetails({
           )}
         </div>
       )}
-      {error && (
+      {error && !editing && (
         <p className="admin-alert error" role="alert">
           {t(error)}
         </p>
@@ -658,6 +864,7 @@ function EventDetails({
           {t('Close')}
         </button>
         {canCancel &&
+          !editing &&
           (confirm ? (
             <button
               className="danger-button"
@@ -860,7 +1067,9 @@ export default function ModeratorCalendar() {
   const [notice, setNotice] = useState(null)
   const { session } = useAuth()
   const { seeAvailability } = permissionsFor(session.user)
-  const canCreate = seeAvailability && hasRole(session.user, 'Moderator')
+  const canEditEndTime = hasRole(session.user, 'Moderator')
+  const canEditStatus = hasRole(session.user)
+  const canCreate = seeAvailability && canEditEndTime
   const canCancel = hasRole(session.user, 'Moderator', 'upperEmployee')
   const visibleMonth = calendarTime(selectedDay).startOf('month')
   const days = monthDays(selectedDay)
@@ -948,6 +1157,21 @@ export default function ModeratorCalendar() {
     setEditor(null)
     setRevision((value) => value + 1)
     setNotice({ event })
+  }
+
+  function updated(event) {
+    setDetails(event)
+    setSnapshot((previous) =>
+      previous?.events
+        ? {
+            ...previous,
+            events: previous.events.map((item) =>
+              item._id === event._id ? event : item,
+            ),
+          }
+        : previous,
+    )
+    setRevision((value) => value + 1)
   }
 
   return (
@@ -1281,10 +1505,14 @@ export default function ModeratorCalendar() {
       )}
       {details && (
         <EventDetails
+          key={details._id}
           seeAvailability={seeAvailability}
           canCancel={canCancel}
+          canEditEndTime={canEditEndTime}
+          canEditStatus={canEditStatus}
           event={events.find((event) => event._id === details._id) || details}
           onClose={() => setDetails(null)}
+          onUpdated={updated}
           onSessionError={onSessionError}
           onDeleted={(event) => {
             setDetails(null)

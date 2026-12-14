@@ -395,7 +395,8 @@
   font-weight: 500;
   min-width: 0;
 }
-.calendar-time-fields input {
+.calendar-time-fields input,
+.event-edit-form select {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -632,6 +633,24 @@
 }
 .event-details .task-address {
   font-size: inherit;
+}
+.event-field-value,
+.event-edit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.event-edit-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.calendar-modal .event-edit-form .calendar-time-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.calendar-modal .event-edit-form .admin-alert {
+  margin-top: 0;
 }
 .event-notes {
   white-space: pre-wrap;
