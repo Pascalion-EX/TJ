@@ -50,6 +50,99 @@ function matchesRoles(user, roles) {
     : user.roles[0] === roles[0]
 }
 
+function matchesJob(job, filter) {
+  return (
+    (!filter._id || job._id.equals(filter._id)) &&
+    (!filter.status || job.status === filter.status) &&
+    (!filter.startAt?.$lt || job.startAt < filter.startAt.$lt) &&
+    (!filter.startAt?.$gte || job.startAt >= filter.startAt.$gte) &&
+    (!filter.endAt?.$gt || job.endAt > filter.endAt.$gt) &&
+    (!filter['completionReport.photos.photoId'] ||
+      job.completionReport?.photos.some((photo) =>
+        photo.photoId.equals(filter['completionReport.photos.photoId']),
+      ))
+  )
+}
+
+function matchesSchedule(schedule, filter) {
+  const employees = filter.employee?.$in ?? [filter.employee]
+  return (
+    (!filter.employee ||
+      employees.some((id) => schedule.employee.equals(id))) &&
+    (!filter.events ||
+      schedule.events.some((job) =>
+        matchesJob(job, filter.events.$elemMatch),
+      )) &&
+    (!filter.$or ||
+      filter.$or.some((condition) => matchesSchedule(schedule, condition)))
+  )
+}
+
+function projectionValue(expression, scope) {
+  if (typeof expression === 'string' && expression.startsWith('$'))
+    return expression
+      .replace(/^\$+/, '')
+      .split('.')
+      .reduce((value, key) => value?.[key], scope)
+  if (
+    !expression ||
+    typeof expression !== 'object' ||
+    expression instanceof Date ||
+    expression instanceof mongoose.Types.ObjectId
+  )
+    return expression
+  const value = (item) => projectionValue(item, scope)
+  if (expression.$map || expression.$filter) {
+    const operation = expression.$map || expression.$filter
+    const evaluate = (job) =>
+      projectionValue(operation.in ?? operation.cond, {
+        ...scope,
+        [operation.as]: job,
+      })
+    const jobs = value(operation.input)
+    return expression.$map ? jobs.map(evaluate) : jobs.filter(evaluate)
+  }
+  if (expression.$cond) {
+    const [test, yes, no] = expression.$cond
+    return value(value(test) ? yes : no)
+  }
+  if (expression.$mergeObjects)
+    return Object.assign({}, ...expression.$mergeObjects.map(value))
+  if (expression.$size) return value(expression.$size).length
+  if (expression.$and) return expression.$and.every(value)
+
+  const [operator, operands] = Object.entries(expression)[0] || []
+  if (operator?.startsWith('$')) {
+    const [first, second] = operands.map(value)
+    if (operator === '$ifNull') return first ?? second
+    if (operator === '$lt') return first < second
+    if (operator === '$gt') return first > second
+    if (operator === '$gte') return first >= second
+    if (operator === '$ne') return first !== second
+    if (operator === '$eq') return first?.equals?.(second) ?? first === second
+    assert.fail(`Unsupported projection operator ${operator}`)
+  }
+  return Object.fromEntries(
+    Object.entries(expression).map(([key, item]) => [key, value(item)]),
+  )
+}
+
+function projectSchedule(schedule, projection) {
+  if (!schedule || !projection) return schedule ?? null
+  return Object.fromEntries(
+    Object.entries(projection).map(([key, expression]) => {
+      if (expression === 1) return [key, schedule[key]]
+      if (expression.$elemMatch) {
+        const job = schedule.events.find((item) =>
+          matchesJob(item, expression.$elemMatch),
+        )
+        return [key, job ? [{ ...job }] : []]
+      }
+      return [key, projectionValue(expression, schedule)]
+    }),
+  )
+}
+
 before(async () => {
   app = express()
   app.use(trackActivity(async (entry) => activityEntries.push(entry)))
@@ -110,66 +203,27 @@ beforeEach((t) => {
           : filter._id.$in.some((id) => user._id.equals(id)),
       ),
   }))
-  t.mock.method(EmployeeSchedule.collection, 'find', async (filter) => ({
-    toArray: async () => {
-      const eventFilters = filter.$or || [filter]
-      return [...schedules.values()].filter((schedule) =>
-        eventFilters.some(({ events }) => {
-          const { startAt, endAt } = events.$elemMatch
-          return schedule.events.some(
-            (event) =>
-              event.startAt < startAt.$lt &&
-              (!startAt.$gte || event.startAt >= startAt.$gte) &&
-              (!endAt || event.endAt > endAt.$gt),
-          )
-        }),
-      )
-    },
-  }))
-  t.mock.method(EmployeeSchedule.collection, 'findOne', async (filter) => {
-    const eventId = filter['events._id']
-    if (eventId) {
-      for (const schedule of schedules.values()) {
-        const event = schedule.events.find(({ _id }) => _id.equals(eventId))
-        if (event) return { ...schedule, events: [{ ...event }] }
-      }
-      return null
-    }
-    if (filter.employee) {
-      assert.ok(mongoose.isObjectIdOrHexString(filter.employee))
-      const schedule = schedules.get(filter.employee.toString())
-      if (filter.events) {
-        const match = filter.events.$elemMatch
-        if (
-          !schedule?.events.some(
-            (event) =>
-              (!match._id || event._id.equals(match._id)) &&
-              (!match.status || event.status === match.status) &&
-              (!match.endAt || event.endAt > match.endAt.$gt) &&
-              (!match['completionReport.photos.photoId'] ||
-                event.completionReport?.photos.some((photo) =>
-                  photo.photoId.equals(
-                    match['completionReport.photos.photoId'],
-                  ),
-                )),
-          )
-        )
-          return null
-      }
-      return schedule || null
-    }
-    const match = filter.events.$elemMatch
-    return (
-      [...schedules.values()].find((schedule) =>
-        schedule.events.some(
-          (event) =>
-            event._id.equals(match._id) &&
-            event.status === match.status &&
-            (!match.endAt || event.endAt > match.endAt.$gt),
+  t.mock.method(
+    EmployeeSchedule.collection,
+    'find',
+    async (filter, options) => ({
+      toArray: async () =>
+        [...schedules.values()]
+          .filter((schedule) => matchesSchedule(schedule, filter))
+          .map((schedule) => projectSchedule(schedule, options.projection)),
+    }),
+  )
+  t.mock.method(
+    EmployeeSchedule.collection,
+    'findOne',
+    async (filter, options) =>
+      projectSchedule(
+        [...schedules.values()].find((schedule) =>
+          matchesSchedule(schedule, filter),
         ),
-      ) || null
-    )
-  })
+        options.projection,
+      ),
+  )
   t.mock.method(
     EmployeeSchedule.collection,
     'findOneAndUpdate',
@@ -372,6 +426,28 @@ function employeeTasks(user = alice) {
     .set('Cookie', sessionCookie(user))
 }
 
+function employeeReport(id, user = alice) {
+  return request(app)
+    .get(`/api/employee/tasks/${id}/report`)
+    .set('Cookie', sessionCookie(user))
+}
+
+function eventReport(id, user = moderator) {
+  return request(app)
+    .get(`/api/mod/events/${id}/report`)
+    .set('Cookie', sessionCookie(user))
+}
+
+function assertReportSummary(job, report, confirmedAt = null) {
+  assert.equal(Object.hasOwn(job, 'completionReport'), false)
+  assert.equal(Object.hasOwn(job, 'customerConfirmation'), false)
+  assert.deepEqual(job.reportSummary, {
+    type: report.type,
+    submittedAt: report.submittedAt,
+    confirmedAt,
+  })
+}
+
 function editEndTime(id, body, user = moderator) {
   return request(app)
     .patch(`/api/mod/events/${id}`)
@@ -431,6 +507,14 @@ test('a granted role can start its own assignment and close it after permissions
     active.body.tasks.map(({ _id }) => _id),
     [event._id],
   )
+  assert.deepEqual(
+    (await employeeReport(event._id, moderator).expect(200)).body,
+    {
+      report: null,
+      confirmation: null,
+    },
+  )
+  await employeeReport(another._id, moderator).expect(403)
   const availabilityOnly = await availability(startAt, endAt, moderator).expect(
     200,
   )
@@ -438,6 +522,7 @@ test('a granted role can start its own assignment and close it after permissions
   assert.deepEqual(availabilityOnly.body.busy[0].events, [])
   const closed = await jobAction(event._id, 'stop', 1, moderator).expect(200)
   assert.deepEqual(closed.body, { tasks: [], assignedJobsVisible: false })
+  await employeeReport(event._id, moderator).expect(403)
   await jobAction(event._id, 'start', 2, moderator).expect(403)
   await jobAction(event._id, 'stop', 2, moderator).expect(403)
 })
@@ -1216,7 +1301,7 @@ test('the model requires task addresses and restricts types independently of the
   await legacy.validate()
 })
 
-test('employees receive only their own assigned tasks with full job details in schedule order', async () => {
+test('employees receive only their own assigned job summaries in schedule order', async () => {
   await eventRequest({
     notes: 'Bring tools.\nCall on arrival.',
     startAt: endAt,
@@ -1253,15 +1338,14 @@ test('employees receive only their own assigned tasks with full job details in s
       '_id',
       'address',
       'assignedBy',
-      'completionReport',
       'createdAt',
-      'customerConfirmation',
       'employee',
       'endAt',
       'expiresAt',
       'finishedAt',
       'lastAction',
       'notes',
+      'reportSummary',
       'startAt',
       'startedAt',
       'status',
@@ -1632,8 +1716,9 @@ test('small horsepower reports appear in both portals and support customer confi
   const stored = schedules.get(String(alice._id)).events[0]
   assert.ok(stored.customerReviewKey)
   const employee = await employeeTasks().expect(200)
+  assertReportSummary(employee.body.tasks[0], completed.completionReport)
   assert.deepEqual(
-    employee.body.tasks[0].completionReport,
+    (await employeeReport(task._id).expect(200)).body.report,
     completed.completionReport,
   )
   const calendar = await request(app)
@@ -1641,8 +1726,9 @@ test('small horsepower reports appear in both portals and support customer confi
     .query({ from: startAt, to: endAt })
     .set('Cookie', sessionCookie(moderator))
     .expect(200)
+  assertReportSummary(calendar.body.events[0], completed.completionReport)
   assert.deepEqual(
-    calendar.body.events[0].completionReport,
+    (await eventReport(task._id).expect(200)).body.report,
     completed.completionReport,
   )
   await finishSmallHorsepowerJob(task).expect(409)
@@ -1764,18 +1850,14 @@ for (const format of ['JSON', 'multipart']) {
     })
     assert.deepEqual(finished.customerConfirmation, pendingConfirmation)
     const restored = await employeeTasks().expect(200)
+    assertReportSummary(restored.body.tasks[0], finished.completionReport)
     assert.deepEqual(
-      restored.body.tasks[0].completionReport,
+      (await employeeReport(task._id).expect(200)).body.report,
       finished.completionReport,
     )
     for (const user of [moderator, upperEmployee, admin]) {
-      const calendar = await request(app)
-        .get('/api/mod/events')
-        .query({ from: startAt, to: endAt })
-        .set('Cookie', sessionCookie(user))
-        .expect(200)
       assert.deepEqual(
-        calendar.body.events[0].completionReport,
+        (await eventReport(task._id, user).expect(200)).body.report,
         finished.completionReport,
       )
     }
@@ -1870,8 +1952,12 @@ test('Installation customers use the same private review link and save confirmat
     .expect(200)
   assert.deepEqual(retry.body.confirmation, confirmed.body.confirmation)
   const tasks = await employeeTasks().expect(200)
+  assert.equal(
+    tasks.body.tasks[0].reportSummary.confirmedAt,
+    confirmed.body.confirmation.confirmedAt,
+  )
   assert.deepEqual(
-    tasks.body.tasks[0].customerConfirmation,
+    (await employeeReport(task._id).expect(200)).body.confirmation,
     confirmed.body.confirmation,
   )
   assert.equal(JSON.stringify(tasks.body).includes(link.token), false)
@@ -1936,17 +2022,13 @@ test('finishing a Fixing job saves all report details and exposes them in both p
   t.mock.timers.setTime(Date.parse(expiresAt))
   const restored = await employeeTasks().expect(200)
   assert.equal(restored.body.tasks[0].status, 'completed')
+  assertReportSummary(restored.body.tasks[0], finished.completionReport)
   assert.deepEqual(
-    restored.body.tasks[0].completionReport,
+    (await employeeReport(task._id).expect(200)).body.report,
     finished.completionReport,
   )
-  const calendar = await request(app)
-    .get('/api/mod/events')
-    .query({ from: startAt, to: endAt })
-    .set('Cookie', sessionCookie(upperEmployee))
-    .expect(200)
   assert.deepEqual(
-    calendar.body.events[0].completionReport,
+    (await eventReport(task._id, upperEmployee).expect(200)).body.report,
     finished.completionReport,
   )
   await finishFixing(task, { ...fixingReport(), amountPaid: '0' }).expect(409)
@@ -2163,6 +2245,79 @@ const pendingConfirmation = {
   priceFairness: null,
 }
 
+test('single-job report reads enforce ownership and leave report bodies out of bulk views', async () => {
+  const first = await activeFixing()
+  const firstClosed = await finishFixing(first)
+    .attach('afterPhotos', photoBytes, 'after.png')
+    .expect(200)
+  const saved = firstClosed.body.tasks[0].completionReport
+  const second = (
+    await eventRequest({
+      startAt: endAt,
+      endAt: '2026-10-27T11:00:00Z',
+    }).expect(201)
+  ).body.event
+  const changed = (await jobAction(second._id, 'start', 0).expect(200)).body
+    .tasks
+  assertReportSummary(
+    changed.find(({ _id }) => _id === first._id),
+    saved,
+  )
+  assert.equal(
+    changed.find(({ _id }) => _id === second._id).completionReport,
+    null,
+  )
+
+  const calendar = await request(app)
+    .get('/api/mod/events')
+    .query({ from: startAt, to: endAt })
+    .set('Cookie', sessionCookie(moderator))
+    .expect(200)
+  assert.deepEqual(
+    calendar.body.events.map(({ _id }) => _id),
+    [first._id],
+  )
+  assertReportSummary(calendar.body.events[0], saved)
+  const overlapping = await availability(startAt, endAt).expect(200)
+  assert.deepEqual(
+    overlapping.body.busy[0].events.map(({ _id }) => _id),
+    [first._id],
+  )
+  assertReportSummary(overlapping.body.busy[0].events[0], saved)
+
+  const active = await request(app)
+    .get('/api/employee/tasks/active')
+    .set('Cookie', sessionCookie(alice))
+    .expect(200)
+  assert.deepEqual(
+    active.body.tasks.map(({ _id }) => _id),
+    [second._id],
+  )
+  assert.equal(active.body.tasks[0].reportSummary, null)
+
+  await request(app).get(`/api/employee/tasks/${first._id}/report`).expect(401)
+  await employeeReport(first._id, bob)
+    .query({ employeeId: String(alice._id) })
+    .expect(404)
+  await eventReport(first._id, alice).expect(403)
+  await employeeReport('invalid-id').expect(400)
+  await eventReport(new mongoose.Types.ObjectId()).expect(404)
+  const response = await employeeReport(first._id).expect(200)
+  assert.equal(response.headers['cache-control'], 'no-store')
+  assert.deepEqual(response.body, {
+    report: saved,
+    confirmation: pendingConfirmation,
+  })
+  assert.deepEqual(
+    (await eventReport(first._id).expect(200)).body,
+    response.body,
+  )
+  assert.deepEqual((await employeeReport(second._id).expect(200)).body, {
+    report: null,
+    confirmation: null,
+  })
+})
+
 test('changing a completed job to waiting keeps its report, photos, and customer confirmation', async () => {
   const task = await activeFixing()
   const finished = await finishFixing(task)
@@ -2215,7 +2370,7 @@ test('completed Fixing reports get private, durable customer links scoped to the
   const stored = schedules.get(String(alice._id)).events[0]
   assert.notEqual(link.token, stored.customerReviewKey)
   const tasks = await employeeTasks().expect(200)
-  assert.equal(tasks.body.tasks[0].customerConfirmation.confirmedAt, null)
+  assert.equal(tasks.body.tasks[0].reportSummary.confirmedAt, null)
   assert.equal(JSON.stringify(tasks.body).includes('customerReviewKey'), false)
   assert.equal(JSON.stringify(tasks.body).includes(link.token), false)
   for (const [user, status] of [
@@ -2344,8 +2499,12 @@ test('customer confirmation requires all three ratings, price fairness, and ackn
   const restored = await employeeTasks().expect(200)
   assert.equal(restored.body.tasks[0].status, 'completed')
   assert.equal(restored.body.tasks[0].version, 2)
+  assert.equal(
+    restored.body.tasks[0].reportSummary.confirmedAt,
+    first.body.confirmation.confirmedAt,
+  )
   assert.deepEqual(
-    restored.body.tasks[0].customerConfirmation,
+    (await employeeReport(task._id).expect(200)).body.confirmation,
     first.body.confirmation,
   )
   const calendar = await request(app)
@@ -2353,8 +2512,12 @@ test('customer confirmation requires all three ratings, price fairness, and ackn
     .query({ from: startAt, to: endAt })
     .set('Cookie', sessionCookie(moderator))
     .expect(200)
+  assert.equal(
+    calendar.body.events[0].reportSummary.confirmedAt,
+    first.body.confirmation.confirmedAt,
+  )
   assert.deepEqual(
-    calendar.body.events[0].customerConfirmation,
+    (await eventReport(task._id).expect(200)).body.confirmation,
     first.body.confirmation,
   )
 })
@@ -2815,17 +2978,12 @@ for (const [format, customerAcceptance] of [
     assert.equal(Number.isInteger(finished.completionReport.price), true)
     assert.deepEqual(finished.customerConfirmation, pendingConfirmation)
     assert.deepEqual(
-      (await employeeTasks().expect(200)).body.tasks[0].completionReport,
+      (await employeeReport(task._id).expect(200)).body.report,
       finished.completionReport,
     )
     for (const user of [moderator, upperEmployee, admin]) {
-      const calendar = await request(app)
-        .get('/api/mod/events')
-        .query({ from: startAt, to: endAt })
-        .set('Cookie', sessionCookie(user))
-        .expect(200)
       assert.deepEqual(
-        calendar.body.events[0].completionReport,
+        (await eventReport(task._id, user).expect(200)).body.report,
         finished.completionReport,
       )
     }
@@ -2921,8 +3079,12 @@ for (const customerAcceptance of ['Yes', 'No']) {
       .expect(200)
     assert.deepEqual(retry.body.confirmation, confirmed.body.confirmation)
     const tasks = await employeeTasks().expect(200)
+    assert.equal(
+      tasks.body.tasks[0].reportSummary.confirmedAt,
+      confirmed.body.confirmation.confirmedAt,
+    )
     assert.deepEqual(
-      tasks.body.tasks[0].customerConfirmation,
+      (await employeeReport(task._id).expect(200)).body.confirmation,
       confirmed.body.confirmation,
     )
     assert.equal(JSON.stringify(tasks.body).includes(link.token), false)

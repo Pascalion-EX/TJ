@@ -27,14 +27,17 @@ async function employee(req, res, next) {
 const supervisor = requirePermission((permissions, user) =>
   canSeeTracking(user, permissions),
 )
-const changed = (req) =>
-  req.app.get('trackingIO')?.to('tracking-supervisors').emit('tracking:changed')
+const changed = (req, sessionsChanged = false) =>
+  req.app
+    .get('trackingIO')
+    ?.to('tracking-supervisors')
+    .emit('tracking:changed', { sessionsChanged })
 router.get('/current', employee, async (req, res) => {
   res.json({ session: await tracking.currentSession(req.user) })
 })
 router.post('/start', employee, async (req, res) => {
   const session = await tracking.startSession(req.user, req.body)
-  changed(req)
+  changed(req, true)
   res.status(201).json({ session })
 })
 router.post('/location', employee, async (req, res) => {
@@ -44,7 +47,7 @@ router.post('/location', employee, async (req, res) => {
 })
 router.post('/stop', employee, async (req, res) => {
   const session = await tracking.stopSession(req.user, req.body)
-  changed(req)
+  changed(req, true)
   res.json({ session })
 })
 router.get('/live', supervisor, async (_req, res) => {

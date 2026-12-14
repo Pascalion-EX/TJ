@@ -74,5 +74,8 @@ export function completionReportType(task) {
 export function hasCompletedReport(task) {
   if (task?.status !== 'completed') return false
   const type = completionReportType(task)
-  return type !== null && task.completionReport?.type === type
+  return (
+    type !== null &&
+    (task.completionReport ?? task.reportSummary)?.type === type
+  )
 }

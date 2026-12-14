@@ -18,7 +18,8 @@ export default function CustomerHandoff({ taskId }) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState('')
-  const key = `${taskId}:${attempt}`
+  const task = tasks.find((item) => item._id === taskId)
+  const key = `${taskId}:${attempt}:${task?.reportSummary?.confirmedAt || ''}`
   useEffect(() => {
     setPageTitle('TJ | Customer confirmation')
     const controller = new AbortController()
@@ -38,7 +39,6 @@ export default function CustomerHandoff({ taskId }) {
       })
     return () => controller.abort()
   }, [taskId, key, clearSession])
-  const task = tasks.find((item) => item._id === taskId)
   const data = result?.key === key ? result.data : null
   const confirmation = task?.customerConfirmation?.confirmedAt
     ? task.customerConfirmation

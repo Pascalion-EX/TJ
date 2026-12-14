@@ -3,7 +3,7 @@ import { useLanguage } from '../lib/use-language.js'
 import Icon from './PortalIcon.jsx'
 import TaskStatus from './TaskStatus.jsx'
 import { calendarTime, taskTypeLabel } from '../lib/calendar.js'
-import TaskCompletionReport from './TaskCompletionReport.jsx'
+import JobReport from './JobReport.jsx'
 
 const timeLabel = (value) =>
   calendarTime(value).toFormat('ccc, d LLL yyyy · HH:mm')
@@ -108,10 +108,7 @@ export default function TaskInfo({ task }) {
           </dd>
         </div>
       </dl>
-      <TaskCompletionReport
-        report={task.completionReport}
-        confirmation={task.customerConfirmation}
-      />
+      <JobReport job={task} path={`/employee/tasks/${task._id}/report`} />
     </>
   )
 }

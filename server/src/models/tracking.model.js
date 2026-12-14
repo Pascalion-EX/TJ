@@ -76,7 +76,7 @@ const locationSchema = new Schema(
   { bufferCommands: false },
 )
 locationSchema.index({ location: '2dsphere' })
-locationSchema.index({ session: 1, recordedAt: 1, _id: 1 })
+locationSchema.index({ session: 1, _id: 1 })
 locationSchema.index({ employee: 1, recordedAt: -1 })
 locationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 

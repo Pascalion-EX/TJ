@@ -36,10 +36,14 @@ function confirmationFor(task) {
 
 async function ownedTask(id, user) {
   if (!mongoose.isObjectIdOrHexString(id)) throw notFound()
-  const schedule = await EmployeeSchedule.findOne({ employee: user._id })
-    .select('events')
-    .lean()
-  const task = schedule?.events.find((event) => event._id.equals(id))
+  const events = {
+    $elemMatch: { _id: new mongoose.Types.ObjectId(id), status: 'completed' },
+  }
+  const schedule = await EmployeeSchedule.findOne(
+    { employee: user._id, events },
+    { events },
+  ).lean()
+  const task = schedule?.events[0]
   if (!hasCompletedReport(task)) throw notFound()
   return task
 }
@@ -95,12 +99,17 @@ async function authorizedReview(id, authorization) {
     typeof authorization === 'string' &&
     /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization)
   if (!mongoose.isObjectIdOrHexString(id) || !match) throw notFound()
-  const schedule = await EmployeeSchedule.findOne({
-    events: { $elemMatch: { _id: id, status: 'completed' } },
-  })
-    .select('employee events')
-    .lean()
-  const task = schedule?.events.find((event) => event._id.equals(id))
+  const events = {
+    $elemMatch: { _id: new mongoose.Types.ObjectId(id), status: 'completed' },
+  }
+  const schedule = await EmployeeSchedule.findOne(
+    { events },
+    {
+      employee: 1,
+      events,
+    },
+  ).lean()
+  const task = schedule?.events[0]
   if (!hasCompletedReport(task) || !task.customerReviewKey) throw notFound()
   if (!timingSafeEqual(Buffer.from(tokenFor(task)), Buffer.from(match[1])))
     throw notFound()

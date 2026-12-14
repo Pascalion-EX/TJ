@@ -210,7 +210,11 @@ export default function TrackingMap({
         geometry: { type: 'LineString', coordinates },
       })),
     })
+  }, [ready, points])
+
+  useEffect(() => {
     const fitKey = historyId || employeeId
+    if (!ready || !fitKey || fitted.current === fitKey) return
     const coordinates = points.length
       ? points.map((point) => point.location.coordinates)
       : employees
@@ -220,7 +224,7 @@ export default function TrackingMap({
               ? [employee.session.lastPoint.location.coordinates]
               : [],
           )
-    if (fitKey && fitted.current !== fitKey && coordinates.length) {
+    if (coordinates.length) {
       const bounds = coordinates.reduce(
         (bounds, coordinate) => bounds.extend(coordinate),
         new maplibregl.LngLatBounds(),

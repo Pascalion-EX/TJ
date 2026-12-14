@@ -65,8 +65,80 @@ function bookingConflict() {
   )
 }
 
-function overlaps(event, range) {
-  return event.startAt < range.endAt && event.endAt > range.startAt
+const storedJobs = { $ifNull: ['$events', []] }
+const jobFields = [
+  '_id',
+  'title',
+  'type',
+  'maintenanceType',
+  'internalSubtype',
+  'customJobDescription',
+  'address',
+  'status',
+  'version',
+  'startedAt',
+  'finishedAt',
+  'statusChangedAt',
+  'lastAction',
+  'startAt',
+  'endAt',
+  'notes',
+  'createdBy',
+  'createdAt',
+]
+
+function filterJobs(...conditions) {
+  return {
+    $filter: { input: storedJobs, as: 'job', cond: { $and: conditions } },
+  }
+}
+
+function overlappingJobs({ startAt, endAt }) {
+  return filterJobs(
+    { $lt: ['$$job.startAt', endAt] },
+    { $gt: ['$$job.endAt', startAt] },
+  )
+}
+
+function projectJobs(input, { includePayment = true, reportId } = {}) {
+  const summary = {
+    ...Object.fromEntries(jobFields.map((field) => [field, `$$job.${field}`])),
+    ...(includePayment && { payment: '$$job.payment' }),
+    reportSummary: {
+      $cond: [
+        { $ne: [{ $ifNull: ['$$job.completionReport', null] }, null] },
+        {
+          type: { $ifNull: ['$$job.completionReport.type', null] },
+          submittedAt: {
+            $ifNull: ['$$job.completionReport.submittedAt', null],
+          },
+          confirmedAt: {
+            $ifNull: ['$$job.customerConfirmation.confirmedAt', null],
+          },
+        },
+        null,
+      ],
+    },
+  }
+  // An action can return the report for the job it just changed.
+  const projected = reportId
+    ? {
+        $mergeObjects: [
+          summary,
+          {
+            $cond: [
+              { $eq: ['$$job._id', reportId] },
+              {
+                completionReport: '$$job.completionReport',
+                customerConfirmation: '$$job.customerConfirmation',
+              },
+              {},
+            ],
+          },
+        ],
+      }
+    : summary
+  return { $map: { input, as: 'job', in: projected } }
 }
 
 function scheduledMonth(startAt) {
@@ -94,7 +166,12 @@ function employeeDetails(user, schedule) {
       }
 }
 
-function eventDetails(event, employee, now, includeJobPayment = true) {
+function eventDetails(
+  event,
+  employee,
+  now,
+  { includePayment = true, includeReport = false } = {},
+) {
   const expiresAt = jobExpiresAt(event.endAt)
   const due = jobIsDue(event, now)
   return {
@@ -107,13 +184,24 @@ function eventDetails(event, employee, now, includeJobPayment = true) {
       customJobDescription: event.customJobDescription,
     }),
     address: event.address || '',
-    ...(includeJobPayment && event.payment && { payment: event.payment }),
+    ...(includePayment && event.payment && { payment: event.payment }),
     status: due ? 'expired' : event.status || 'waiting',
     version: (event.version || 0) + (due ? 1 : 0),
     startedAt: event.startedAt || null,
     finishedAt: event.finishedAt || null,
-    completionReport: event.completionReport || null,
-    customerConfirmation: event.customerConfirmation || null,
+    reportSummary:
+      event.reportSummary ??
+      (event.completionReport
+        ? {
+            type: event.completionReport.type ?? null,
+            submittedAt: event.completionReport.submittedAt ?? null,
+            confirmedAt: event.customerConfirmation?.confirmedAt ?? null,
+          }
+        : null),
+    ...(includeReport && {
+      completionReport: event.completionReport || null,
+      customerConfirmation: event.customerConfirmation || null,
+    }),
     statusChangedAt: due ? expiresAt : event.statusChangedAt || null,
     lastAction: event.lastAction || '',
     startAt: event.startAt,
@@ -126,11 +214,15 @@ function eventDetails(event, employee, now, includeJobPayment = true) {
 }
 
 export async function listCalendarEvents(range) {
-  const schedules = await EmployeeSchedule.find({
-    events: { $elemMatch: overlapFilter(range) },
-  })
-    .select('employee employeeName events')
-    .lean()
+  const schedules = await EmployeeSchedule.find(
+    { events: { $elemMatch: overlapFilter(range) } },
+    {
+      employee: 1,
+      employeeName: 1,
+      events: projectJobs(overlappingJobs(range)),
+    },
+  ).lean()
+  if (!schedules.length) return []
   const users = await User.find({
     _id: { $in: schedules.map((schedule) => schedule.employee) },
   })
@@ -144,9 +236,7 @@ export async function listCalendarEvents(range) {
         usersById.get(schedule.employee.toString()),
         schedule,
       )
-      return schedule.events
-        .filter((event) => overlaps(event, range))
-        .map((event) => eventDetails(event, employee, now))
+      return schedule.events.map((event) => eventDetails(event, employee, now))
     })
     .sort(
       (first, second) =>
@@ -155,25 +245,39 @@ export async function listCalendarEvents(range) {
     )
 }
 
-async function scheduledTasks(employee, activeOnly = false) {
-  // Always scope assignments to the authenticated account, never a client ID.
-  const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
-    .select('events')
-    .lean()
+async function scheduledTasks(employee, { activeOnly = false, reportId } = {}) {
   const now = new Date()
-  const events = (schedule?.events || []).filter(
-    (event) =>
-      !activeOnly || (event.status === 'in_progress' && !jobIsDue(event, now)),
-  )
+  const active = activeJobMatch(jobEndCutoff(now))
+  // Always scope assignments to the authenticated account, never a client ID.
+  const schedule = await EmployeeSchedule.findOne(
+    {
+      employee: employee._id,
+      ...(activeOnly && { events: { $elemMatch: active } }),
+    },
+    {
+      events: projectJobs(
+        activeOnly
+          ? filterJobs(
+              { $eq: ['$$job.status', active.status] },
+              { $gt: ['$$job.endAt', active.endAt.$gt] },
+            )
+          : storedJobs,
+        { includePayment: false, reportId },
+      ),
+    },
+  ).lean()
+  const events = schedule?.events || []
   if (!events.length) return []
   const authorIds = [
     ...new Set(
       events.map((event) => event.createdBy?.toString()).filter(Boolean),
     ),
   ]
-  const authors = await User.find({ _id: { $in: authorIds } })
-    .select('publicName username')
-    .lean()
+  const authors = authorIds.length
+    ? await User.find({ _id: { $in: authorIds } })
+        .select('publicName username')
+        .lean()
+    : []
   const authorsById = new Map(
     authors.map((author) => [author._id.toString(), author]),
   )
@@ -186,7 +290,10 @@ async function scheduledTasks(employee, activeOnly = false) {
     .map((event) => {
       const author = authorsById.get(event.createdBy?.toString())
       return {
-        ...eventDetails(event, employeeDetails(employee), now, false),
+        ...eventDetails(event, employeeDetails(employee), now, {
+          includePayment: false,
+          includeReport: reportId && event._id.equals(reportId),
+        }),
         assignedBy: author ? author.publicName || author.username : '',
       }
     })
@@ -213,7 +320,7 @@ export async function hasActiveTask(employee, taskId) {
 }
 
 export function listActiveTasks(employee) {
-  return scheduledTasks(employee, true)
+  return scheduledTasks(employee, { activeOnly: true })
 }
 
 export async function getAvailability(range, includeJobs, includeJobPayment) {
@@ -225,16 +332,32 @@ export async function getAvailability(range, includeJobs, includeJobPayment) {
     )
     .sort({ publicName: 1, username: 1 })
     .lean()
+  if (!employees.length) return { available: [], busy: [] }
   const overlap = { events: { $elemMatch: overlapFilter(range) } }
   const month = includeJobPayment ? scheduledMonth(range.startAt) : null
-  const schedules = await EmployeeSchedule.find({
-    employee: { $in: employees.map((employee) => employee._id) },
-    ...(month
-      ? { $or: [overlap, { events: { $elemMatch: { startAt: month } } }] }
-      : overlap),
-  })
-    .select('employee events')
-    .lean()
+  const matching = overlappingJobs(range)
+  const schedules = await EmployeeSchedule.find(
+    {
+      employee: { $in: employees.map((employee) => employee._id) },
+      ...(month
+        ? { $or: [overlap, { events: { $elemMatch: { startAt: month } } }] }
+        : overlap),
+    },
+    {
+      employee: 1,
+      ...(includeJobs
+        ? { events: projectJobs(matching) }
+        : { busy: { $gt: [{ $size: matching }, 0] } }),
+      ...(month && {
+        monthlyJobCount: {
+          $size: filterJobs(
+            { $gte: ['$$job.startAt', month.$gte] },
+            { $lt: ['$$job.startAt', month.$lt] },
+          ),
+        },
+      }),
+    },
+  ).lean()
   const schedulesById = new Map(
     schedules.map((schedule) => [schedule.employee.toString(), schedule]),
   )
@@ -248,24 +371,20 @@ export async function getAvailability(range, includeJobs, includeJobPayment) {
           _id: employee._id,
           publicName: employee.publicName || employee.username,
         }
-    const scheduled = schedulesById.get(employee._id.toString())?.events || []
-    const events = scheduled
-      .filter((event) => overlaps(event, range))
-      .sort((first, second) => first.startAt - second.startAt)
-    if (events.length)
+    const schedule = schedulesById.get(employee._id.toString())
+    const events = schedule?.events || []
+    if (events.length || schedule?.busy)
       busy.push({
         employee: details,
-        events: includeJobs
-          ? events.map((event) => eventDetails(event, details, now))
-          : [],
+        events: events
+          .sort((first, second) => first.startAt - second.startAt)
+          .map((event) => eventDetails(event, details, now)),
       })
     else {
       if (month) {
         details.jobsPerMonth = employee.jobsPerMonth ?? 0
         details.extraPaymentPercentage = employee.extraPaymentPercentage ?? 0
-        details.monthlyJobCount = scheduled.filter(
-          (event) => event.startAt >= month.$gte && event.startAt < month.$lt,
-        ).length
+        details.monthlyJobCount = schedule?.monthlyJobCount ?? 0
       }
       available.push(details)
     }
@@ -433,17 +552,50 @@ export async function createCalendarEvent(body, createdBy) {
     },
   ).lean()
   if (!updated) throw bookingConflict()
-  return eventDetails(updated.events[0], employeeDetails(employee), new Date())
+  return eventDetails(
+    updated.events[0],
+    employeeDetails(employee),
+    new Date(),
+    {
+      includeReport: true,
+    },
+  )
+}
+
+function findScheduleJob(match, employeeId) {
+  const events = { $elemMatch: match }
+  return EmployeeSchedule.findOne(
+    { events, ...(employeeId && { employee: employeeId }) },
+    { employee: 1, employeeName: 1, events },
+  ).lean()
 }
 
 async function scheduleForEvent(eventId) {
-  const schedule = await EmployeeSchedule.findOne(
-    { 'events._id': eventId },
-    { employee: 1, employeeName: 1, events: { $elemMatch: { _id: eventId } } },
-  ).lean()
+  const schedule = await findScheduleJob({ _id: eventId })
   if (!schedule)
     throw Object.assign(new Error('Event not found.'), { status: 404 })
   return schedule
+}
+
+export async function getJobReport(
+  id,
+  { employeeId, activeOnly = false } = {},
+) {
+  if (!mongoose.isObjectIdOrHexString(id))
+    throw badRequest(employeeId ? 'Invalid task ID.' : 'Invalid event ID.')
+  const schedule = await findScheduleJob(
+    {
+      _id: new mongoose.Types.ObjectId(id),
+      ...(activeOnly && activeJobMatch(jobEndCutoff())),
+    },
+    employeeId,
+  )
+  const job = schedule?.events[0]
+  if (!job) return null
+  return {
+    report: job.completionReport || null,
+    confirmation: job.customerConfirmation || null,
+  }
 }
 
 async function writeCalendarEvent(schedule, fields, conflictingJob) {
@@ -493,7 +645,9 @@ async function calendarEventDetails(event, schedule) {
   const employee = await User.findById(schedule.employee)
     .select('publicName username')
     .lean()
-  return eventDetails(event, employeeDetails(employee, schedule), new Date())
+  return eventDetails(event, employeeDetails(employee, schedule), new Date(), {
+    includeReport: true,
+  })
 }
 
 export async function updateCalendarEventEnd(id, body) {
@@ -639,6 +793,7 @@ export async function performTaskAction(
   includeTasks = true,
 ) {
   if (!mongoose.isObjectIdOrHexString(id)) throw badRequest('Invalid task ID.')
+  const taskId = new mongoose.Types.ObjectId(id)
   if (
     !body ||
     typeof body !== 'object' ||
@@ -660,10 +815,8 @@ export async function performTaskAction(
     )
   let completionReport = null
   if (action === 'finish') {
-    const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
-      .select('events')
-      .lean()
-    const task = schedule?.events.find((event) => event._id.equals(id))
+    const schedule = await findScheduleJob({ _id: taskId }, employee._id)
+    const task = schedule?.events[0]
     if (!task)
       throw Object.assign(new Error('Task not found.'), { status: 404 })
     rejectExpiredJob(task)
@@ -771,10 +924,8 @@ export async function performTaskAction(
 
   if (result.matchedCount !== 1) {
     await removeTaskPhotos(photos.map((photo) => photo.photoId))
-    const schedule = await EmployeeSchedule.findOne({ employee: employee._id })
-      .select('events._id events.endAt events.status')
-      .lean()
-    const task = schedule?.events.find((event) => event._id.equals(id))
+    const schedule = await findScheduleJob({ _id: taskId }, employee._id)
+    const task = schedule?.events[0]
     if (!task)
       throw Object.assign(new Error('Task not found.'), { status: 404 })
     rejectExpiredJob(task)
@@ -787,5 +938,5 @@ export async function performTaskAction(
       { status: 409 },
     )
   }
-  return includeTasks ? listEmployeeTasks(employee) : []
+  return includeTasks ? scheduledTasks(employee, { reportId: taskId }) : []
 }

@@ -2,6 +2,7 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   getAvailability,
+  getJobReport,
   hasActiveTask,
   listActiveTasks,
   listCalendarEvents,
@@ -36,6 +37,25 @@ export async function getAssignedTasks(req, res) {
 
 export async function getActiveTasks(req, res) {
   res.json({ tasks: await listActiveTasks(req.user) })
+}
+
+export async function getEventReport(req, res) {
+  const report = await getJobReport(req.params.id)
+  if (!report) return res.status(404).json({ message: 'Event not found.' })
+  res.json(report)
+}
+
+export async function getAssignedTaskReport(req, res) {
+  const activeOnly = !canSeeAssignedJobs(req.permissions)
+  const report = await getJobReport(req.params.id, {
+    employeeId: req.user._id,
+    activeOnly,
+  })
+  if (!report) {
+    if (activeOnly) return permissionDenied(res)
+    return res.status(404).json({ message: 'Task not found.' })
+  }
+  res.json(report)
 }
 
 function notifyTracking(app) {

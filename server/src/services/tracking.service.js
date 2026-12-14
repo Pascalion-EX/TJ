@@ -45,6 +45,7 @@ export function sessionDetails(session) {
         startedAt: session.startedAt,
         endedAt: session.endedAt || (expired ? session.validUntil : null),
         validUntil: session.validUntil,
+        expiresAt: session.expiresAt,
         endReason: expired
           ? 'expired'
           : session.active

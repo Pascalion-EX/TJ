@@ -23,7 +23,9 @@ import {
   getEmployeeAvailability,
   getActiveTasks,
   getEvents,
+  getEventReport,
   getAssignedTasks,
+  getAssignedTaskReport,
   updateAssignedTask,
   getCustomerLink,
   updateEventEnd,
@@ -50,6 +52,7 @@ export const modRoutes = Router()
 modRoutes.use(authenticate, loadPermissions)
 modRoutes.get('/me', seeTeamJobs, getPortalProfile)
 modRoutes.get('/events', seeTeamJobs, getEvents)
+modRoutes.get('/events/:id/report', seeTeamJobs, getEventReport)
 modRoutes.post(
   '/events',
   requireRole('Moderator'),
@@ -77,6 +80,7 @@ employeeRoutes.use(authenticate, loadPermissions)
 employeeRoutes.get('/me', seeAssignedJobs, getPortalProfile)
 employeeRoutes.get('/tasks', seeAssignedJobs, getAssignedTasks)
 employeeRoutes.get('/tasks/active', getActiveTasks)
+employeeRoutes.get('/tasks/:id/report', getAssignedTaskReport)
 employeeRoutes.post('/tasks/:id/action', parseTaskAction, updateAssignedTask)
 employeeRoutes.post(
   '/tasks/:id/customer-link',

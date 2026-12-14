@@ -33,7 +33,7 @@ import {
 import Icon from '../components/PortalIcon.jsx'
 import PortalModal from '../components/PortalModal.jsx'
 import TaskStatus from '../components/TaskStatus.jsx'
-import TaskCompletionReport from '../components/TaskCompletionReport.jsx'
+import JobReport from '../components/JobReport.jsx'
 import './calendar.css'
 
 function TaskAddress({ address }) {
@@ -829,10 +829,7 @@ function EventDetails({
           </div>
         )}
       </dl>
-      <TaskCompletionReport
-        report={event.completionReport}
-        confirmation={event.customerConfirmation}
-      />
+      <JobReport job={event} path={`/mod/events/${event._id}/report`} />
       {seeAvailability && (
         <div className="detail-availability">
           <strong>{t('Other employees available at this time')}</strong>

@@ -464,6 +464,7 @@ export default {
   'Saving installation report…': 'جارٍ حفظ تقرير التركيب…',
   'Saving overlook report…': 'جارٍ حفظ تقرير المعاينة…',
   'Saving completion report…': 'جارٍ حفظ تقرير الإتمام…',
+  'Loading completion report…': 'جارٍ تحميل تقرير الإتمام…',
   'Back to job': 'العودة إلى المهمة',
   'Submit report and finish job': 'إرسال التقرير وإنهاء المهمة',
   'Submitting…': 'جارٍ الإرسال…',

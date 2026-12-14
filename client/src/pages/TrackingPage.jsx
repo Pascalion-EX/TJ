@@ -1,15 +1,29 @@
 import { t, setPageTitle } from '../lib/language.js'
 import { useLanguage } from '../lib/use-language.js'
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  lazy,
+  Suspense,
+} from 'react'
 import { io } from 'socket.io-client'
 import { api, apiUrl } from '../lib/api.js'
 import { useAuth } from '../lib/auth.js'
 import { calendarTime, jobTitleLabel } from '../lib/calendar.js'
+import {
+  loadTrackingPath,
+  needsTrackingPath,
+  trackingSessionExpiry,
+} from '../lib/tracking-history.js'
 import { locationState, MAP_REGION } from '../../../shared/tracking.js'
 import '../components/tracking.css'
 import './tracking-page.css'
 
 const TrackingMap = lazy(() => import('../components/TrackingMap.jsx'))
+const noPoints = []
 const labels = {
   live: 'Live',
   stale: 'Stale',
@@ -31,35 +45,52 @@ export default function TrackingPage() {
   const [employees, setEmployees] = useState([])
   const [employeeId, setEmployeeId] = useState('')
   const [sessions, setSessions] = useState([])
-  const [sessionId, setSessionId] = useState('')
-  const [history, setHistory] = useState(null)
+  const [chosenSession, setChosenSession] = useState(null)
+  const [paths, setPaths] = useState(() => new Map())
   const [listKey, setListKey] = useState('')
   const [next, setNext] = useState(null)
   const [error, setError] = useState('')
-  const [historyError, setHistoryError] = useState('')
+  const [listError, setListError] = useState('')
+  const [pathError, setPathError] = useState(null)
   const [online, setOnline] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [revision, setRevision] = useState(0)
-  const [now, setNow] = useState(Date.now())
+  const [listRevision, setListRevision] = useState(0)
+  const [now, setNow] = useState(Date.now)
   const [loadingMore, setLoadingMore] = useState(false)
+  const rosterController = useRef(null)
   const listController = useRef(null)
+  const pathController = useRef(null)
+  const retryRoster = useRef(null)
   const serverOffset = useRef(0)
   const retainedSessions = useRef({ employeeId: '', items: [], next: null })
-  const selectedId = useRef(employeeId)
-  selectedId.current = employeeId
+  const selectedId = useRef('')
   const select = useCallback((id) => {
+    selectedId.current = id
     setEmployeeId(id)
-    setSessionId('')
-    setHistory(null)
-    setHistoryError('')
+    setChosenSession(null)
+    setListError('')
+    setPathError(null)
   }, [])
   const authError = useCallback(
     (error) => {
+      if (error.status !== 401 && error.status !== 403) return
+      rosterController.current?.abort()
+      listController.current?.abort()
+      pathController.current?.abort()
+      setPaths(new Map())
+      retainedSessions.current = { employeeId: '', items: [], next: null }
+      select('')
+      setEmployees([])
+      setSessions([])
+      setListKey('')
+      setNext(null)
+      setLoaded(false)
+      setError(error.message)
       if (error.status === 401)
         clearSession('Please sign in again to continue.')
-      else if (error.status === 403) void refreshAccess()
+      else void refreshAccess()
     },
-    [clearSession, refreshAccess],
+    [clearSession, refreshAccess, select],
   )
 
   useEffect(() => {
@@ -69,57 +100,102 @@ export default function TrackingPage() {
       transports: ['websocket'],
     })
     let queued
-    const refresh = () => {
-      if (document.visibilityState !== 'visible' || queued) return
+    let refreshAgain = false
+    let refreshList = false
+    let disposed = false
+    const refresh = (includeList = false) => {
+      if (disposed || document.visibilityState !== 'visible') return
+      refreshList ||= includeList
+      if (rosterController.current) {
+        refreshAgain = true
+        return
+      }
+      if (queued) return
       queued = setTimeout(() => {
         queued = null
-        setRevision((value) => value + 1)
+        if (document.visibilityState === 'visible') void loadRoster()
       }, 400)
     }
-    socket.on('connect', () => {
-      setOnline(true)
-      refresh()
-    })
-    socket.on('disconnect', () => setOnline(false))
-    socket.on('connect_error', () => setOnline(false))
-    socket.on('tracking:changed', refresh)
-    const poll = setInterval(refresh, 15000)
-    const clock = setInterval(
-      () => setNow(Date.now() + serverOffset.current),
-      5000,
-    )
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      socket.disconnect()
-      clearTimeout(queued)
-      clearInterval(poll)
-      clearInterval(clock)
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [])
-  useEffect(() => {
-    const controller = new AbortController()
-    api('/tracking/live', { signal: controller.signal, cache: 'no-store' })
-      .then(({ employees, serverTime }) => {
-        if (!controller.signal.aborted) {
-          if (serverTime && Number.isFinite(new Date(serverTime).getTime()))
-            serverOffset.current = new Date(serverTime).getTime() - Date.now()
-          setNow(Date.now() + serverOffset.current)
-          setEmployees(employees)
-          setError('')
-          setLoaded(true)
-        }
-      })
-      .catch((error) => {
+    async function loadRoster() {
+      const controller = new AbortController()
+      rosterController.current = controller
+      const includeList = refreshList
+      refreshList = false
+      try {
+        const { employees, serverTime } = await api('/tracking/live', {
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+        if (controller.signal.aborted) return
+        if (serverTime && Number.isFinite(new Date(serverTime).getTime()))
+          serverOffset.current = new Date(serverTime).getTime() - Date.now()
+        setNow(Date.now() + serverOffset.current)
+        setEmployees(employees)
+        setError('')
+        setLoaded(true)
+        if (includeList) setListRevision((value) => value + 1)
+      } catch (error) {
         if (!controller.signal.aborted) {
           authError(error)
           setError(error.message)
         }
+      } finally {
+        if (rosterController.current === controller)
+          rosterController.current = null
+        if (refreshAgain) {
+          refreshAgain = false
+          refresh()
+        }
+      }
+    }
+    const revalidate = () => refresh(true)
+    socket.on('connect', () => {
+      setOnline(true)
+      revalidate()
+    })
+    socket.on('disconnect', () => setOnline(false))
+    socket.on('connect_error', () => setOnline(false))
+    socket.on('tracking:changed', (update) =>
+      refresh(update?.sessionsChanged === true),
+    )
+    const poll = setInterval(() => refresh(!socket.connected), 15000)
+    const clock = setInterval(() => {
+      const now = Date.now() + serverOffset.current
+      setNow(now)
+      setPaths((current) => {
+        let retained = current
+        for (const [id, path] of current) {
+          if (trackingSessionExpiry(path.session) > now) continue
+          if (retained === current) retained = new Map(current)
+          retained.delete(id)
+        }
+        return retained
       })
-    return () => controller.abort()
-  }, [revision, authError])
+    }, 5000)
+    retryRoster.current = revalidate
+    window.addEventListener('focus', revalidate)
+    document.addEventListener('visibilitychange', revalidate)
+    void loadRoster()
+    return () => {
+      disposed = true
+      rosterController.current?.abort()
+      rosterController.current = null
+      socket.disconnect()
+      clearTimeout(queued)
+      clearInterval(poll)
+      clearInterval(clock)
+      window.removeEventListener('focus', revalidate)
+      document.removeEventListener('visibilitychange', revalidate)
+    }
+  }, [authError])
+
+  const selected = employees.find(
+    (employee) => employee.employeeId === employeeId,
+  )
+  const liveId = selected?.session?._id || ''
+  const sessionId = chosenSession?.expiresAt > now ? chosenSession.id : ''
+  const effectiveId = selected ? sessionId || liveId : ''
+
   useEffect(() => {
     if (!employeeId) return
     listController.current?.abort()
@@ -146,55 +222,62 @@ export default function TrackingPage() {
         setSessions(items)
         setNext(cursor)
         setListKey(employeeId)
-        setHistoryError('')
+        setListError('')
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
           authError(error)
-          setHistoryError(error.message)
+          setListError(error.message)
         }
       })
     return () => controller.abort()
-  }, [employeeId, revision, authError])
+  }, [employeeId, liveId, listRevision, authError])
 
-  const selected = employees.find(
-    (employee) => employee.employeeId === employeeId,
+  useEffect(
+    () => () => {
+      pathController.current?.abort()
+      pathController.current = null
+    },
+    [effectiveId],
   )
-  const effectiveId = sessionId || selected?.session?._id || ''
-  useEffect(() => {
-    if (!effectiveId) {
-      setHistory(null)
-      return
-    }
+
+  const refreshPath = useEffectEvent((id, liveSession) => {
+    if (pathController.current) return
+    const cached = paths.get(id)
+
+    if (!needsTrackingPath(cached, liveSession)) return
+
     const controller = new AbortController()
-    async function load() {
-      try {
-        let cursor = '',
-          points = [],
-          session
-        do {
-          const page = await api(
-            `/tracking/sessions/${effectiveId}${cursor ? `?after=${cursor}` : ''}`,
-            { signal: controller.signal, cache: 'no-store' },
-          )
-          session = page.session
-          points.push(...page.points)
-          cursor = page.next
-        } while (cursor && !controller.signal.aborted)
+    pathController.current = controller
+    void loadTrackingPath(id, cached, controller.signal, (path) => {
+      setPaths((current) => new Map(current).set(id, path))
+      setPathError(null)
+    })
+      .catch((error) => {
         if (!controller.signal.aborted) {
-          setHistory({ id: effectiveId, session, points })
-          setHistoryError('')
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
+          if (error.status === 404) {
+            setPaths((current) => {
+              const retained = new Map(current)
+              retained.delete(id)
+              return retained
+            })
+            setChosenSession((current) => (current?.id === id ? null : current))
+          }
           authError(error)
-          setHistoryError(error.message)
+          setPathError({ id, message: error.message })
         }
-      }
-    }
-    void load()
-    return () => controller.abort()
-  }, [effectiveId, revision, authError])
+      })
+      .finally(() => {
+        if (pathController.current === controller) pathController.current = null
+      })
+  })
+
+  useEffect(() => {
+    if (!effectiveId) return
+    const liveSession =
+      selected.session?._id === effectiveId ? selected.session : null
+    refreshPath(effectiveId, liveSession)
+  }, [effectiveId, selected])
 
   async function loadMore() {
     if (!next || loadingMore) return
@@ -215,13 +298,21 @@ export default function TrackingPage() {
     } catch (error) {
       if (!controller.signal.aborted) {
         authError(error)
-        setHistoryError(error.message)
+        setListError(error.message)
       }
     } finally {
       setLoadingMore(false)
     }
   }
-  const route = history?.id === effectiveId ? history : null
+  const cached = paths.get(effectiveId)
+  const route =
+    cached && trackingSessionExpiry(cached.session) > now ? cached : null
+  const selectedPathError =
+    pathError?.id === effectiveId ? pathError.message : ''
+  const historyError = selectedPathError || listError
+  const visibleSessions = sessions.filter(
+    (session) => trackingSessionExpiry(session) > now,
+  )
   const activeCount = employees.filter(
     (employee) => locationState(employee.session, now) === 'live',
   ).length
@@ -255,7 +346,7 @@ export default function TrackingPage() {
           {t(error)}{' '}
           <button
             className="text-button"
-            onClick={() => setRevision((v) => v + 1)}
+            onClick={() => retryRoster.current?.()}
           >
             {t('Retry')}
           </button>
@@ -276,7 +367,7 @@ export default function TrackingPage() {
             <TrackingMap
               employees={employees}
               employeeId={employeeId}
-              points={route?.points || []}
+              points={route?.points || noPoints}
               historyId={route ? effectiveId : ''}
               onSelect={select}
               now={now}
@@ -346,7 +437,7 @@ export default function TrackingPage() {
           {sessionId && (
             <button
               className="secondary-button"
-              onClick={() => setSessionId('')}
+              onClick={() => setChosenSession(null)}
             >
               {t('Return to current session')}
             </button>
@@ -360,7 +451,13 @@ export default function TrackingPage() {
           <>
             {historyError && (
               <p role="alert" className="tracking-error">
-                {t(historyError)}
+                {t(historyError)}{' '}
+                <button
+                  className="text-button"
+                  onClick={() => retryRoster.current?.()}
+                >
+                  {t('Retry')}
+                </button>
               </p>
             )}
             <div className="tracking-history-layout">
@@ -368,30 +465,39 @@ export default function TrackingPage() {
                 <h3>{t('Sessions')}</h3>
                 {listKey !== employeeId ? (
                   <p role="status">{t('Loading sessions…')}</p>
-                ) : !sessions.length ? (
+                ) : !visibleSessions.length ? (
                   <p className="muted">
                     {t('No tracking sessions in the last 30 days.')}
                   </p>
                 ) : (
-                  sessions.map((session) => (
-                    <button
-                      key={session._id}
-                      type="button"
-                      aria-pressed={effectiveId === session._id}
-                      onClick={() => setSessionId(session._id)}
-                    >
-                      <strong>{jobTitleLabel(session.jobTitle)}</strong>
-                      <span>
-                        {time(session.startedAt)} →{' '}
-                        {session.endedAt
-                          ? time(session.endedAt)
-                          : t('Open session')}
-                      </span>
-                      <State session={session} now={now} />
-                    </button>
-                  ))
+                  visibleSessions.map((item) => {
+                    const session =
+                      item._id === liveId ? selected.session : item
+                    return (
+                      <button
+                        key={session._id}
+                        type="button"
+                        aria-pressed={effectiveId === session._id}
+                        onClick={() =>
+                          setChosenSession({
+                            id: session._id,
+                            expiresAt: trackingSessionExpiry(session),
+                          })
+                        }
+                      >
+                        <strong>{jobTitleLabel(session.jobTitle)}</strong>
+                        <span>
+                          {time(session.startedAt)} →{' '}
+                          {session.endedAt
+                            ? time(session.endedAt)
+                            : t('Open session')}
+                        </span>
+                        <State session={session} now={now} />
+                      </button>
+                    )
+                  })
                 )}
-                {next && (
+                {listKey === employeeId && next && (
                   <button
                     type="button"
                     className="secondary-button"
@@ -404,7 +510,7 @@ export default function TrackingPage() {
               </div>
               <div className="tracking-route-details">
                 <h3>{t('Reported locations')}</h3>
-                {effectiveId && !route ? (
+                {effectiveId && !route && !selectedPathError ? (
                   <p role="status">{t('Loading locations…')}</p>
                 ) : route ? (
                   <>
@@ -444,7 +550,7 @@ export default function TrackingPage() {
                               </li>
                             ))}
                         </ol>
-                        {route.points.length > 30 && (
+                        {!route.next && route.points.length > 30 && (
                           <p className="muted">
                             {t(
                               'Showing the latest 30 fixes here. The map shows the entire session.',

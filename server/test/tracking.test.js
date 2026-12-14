@@ -321,6 +321,27 @@ test('another employee cannot upload to or end an owned session', async () => {
   )
   assert.equal(sessions[0].active, true)
 })
+
+test('tracking invalidations distinguish session changes from location uploads', async (t) => {
+  const existing = app.get('trackingIO')
+  const events = []
+  app.set('trackingIO', {
+    to(room) {
+      assert.equal(room, 'tracking-supervisors')
+      return { emit: (...args) => events.push(args) }
+    },
+  })
+  t.after(() => app.set('trackingIO', existing))
+
+  const session = await start()
+  await post('location', employee, fix(session)).expect(200)
+  await post('stop', employee, { sessionId: session._id }).expect(200)
+  assert.deepEqual(events, [
+    ['tracking:changed', { sessionsChanged: true }],
+    ['tracking:changed', { sessionsChanged: false }],
+    ['tracking:changed', { sessionsChanged: true }],
+  ])
+})
 test('invalid coordinates, accuracy, timestamps and unknown fields are rejected', async () => {
   const session = await start()
   for (const override of [
@@ -415,9 +436,23 @@ test('history cursors are validated and session history is paginated without los
     })
   const first = await get(`sessions/${session._id}`)
   assert.equal(first.body.points.length, 1000)
+  assert.equal(
+    first.body.session.expiresAt,
+    sessions[0].expiresAt.toISOString(),
+  )
   const second = await get(`sessions/${session._id}?after=${first.body.next}`)
   assert.equal(second.body.points.length, 2)
   assert.equal(second.body.next, null)
+
+  const cursor = second.body.points.at(-1)._id
+  const lastPoint = { ...points.at(-1), _id: id() }
+  points.push(lastPoint)
+  const delta = await get(`sessions/${session._id}?after=${cursor}`).expect(200)
+  assert.deepEqual(
+    delta.body.points.map((point) => point._id),
+    [String(lastPoint._id)],
+  )
+  assert.equal(delta.body.next, null)
 })
 test('map archives require authentication and support byte range requests', async () => {
   assert.equal((await request(app).get('/api/maps/cairo.pmtiles')).status, 401)
@@ -480,5 +515,10 @@ test('history, cache and session models have TTL indexes and active-session uniq
     LocationPoint.schema
       .indexes()
       .some(([keys]) => keys.location === '2dsphere'),
+  )
+  assert.ok(
+    LocationPoint.schema
+      .indexes()
+      .some(([keys]) => keys.session === 1 && keys._id === 1),
   )
 })
